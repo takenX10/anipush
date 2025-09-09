@@ -98,3 +98,11 @@ def send_telegram_notification(telegram_id: int, anime: AnimeData, notification_
     except Exception as e:
         log.error(
             f"[!] Failed to send Telegram notification to {telegram_id}: {e}")
+
+
+def send_healthcheck():
+    url = f"https://hc-ping.com/{custom_config.HEALTHCHECK_ID}"
+    try:
+        requests.get(url, timeout=10)
+    except requests.RequestException as e:
+        log.error(e)
