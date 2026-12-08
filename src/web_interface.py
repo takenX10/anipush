@@ -1,3 +1,4 @@
+import os
 import time
 import sqlite3
 from flask import Flask, render_template_string, request
@@ -60,6 +61,12 @@ HTML = '''
         }
         .anime-meta { color: #666; font-size: 0.95em; }
         .not-watched { color: #c00; font-weight: bold; }
+        .stats-bar { display: flex; flex-wrap: wrap; gap: 8px 20px; color: #555; font-size: 0.95em; }
+        .news-row { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+        .news-card { flex: 0 0 180px; background: #fff; border-radius: 8px; box-shadow: 0 1px 4px #0002; overflow: hidden; text-decoration: none; color: inherit; }
+        .news-card img { width: 100%; height: 220px; object-fit: cover; }
+        .news-title { font-weight: bold; font-size: 0.95em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 4px; }
+        .news-meta { color: #666; font-size: 0.85em; }
         .watched { color: #090; font-weight: bold; }
     </style>
     <script>
@@ -161,7 +168,16 @@ HTML = '''
 </head>
 <body>
 <div class="container mt-4">
-    <h1 class="mb-4">Anipush - User Anime Overview</h1>
+    <h1 class="mb-3">Anipush - User Anime Overview</h1>
+    {% if stats %}
+    <div class="stats-bar mb-4">
+        <span><b>{{ stats.anime_count }}</b> anime in DB</span>
+        <span><b>{{ stats.ungrouped }}</b> without a group</span>
+        <span>Last AniList update: <b>{{ stats.last_update }}</b></span>
+        {% if stats.last_activity %}<span>Last user activity: <b>{{ stats.last_activity }}</b></span>{% endif %}
+        <span><b>{{ stats.related_notified }}</b> related notifications tracked</span>
+    </div>
+    {% endif %}
     <form method="get" class="mb-4">
         <div class="input-group">
             <input type="text" class="form-control" name="user" placeholder="Insert Anilist ID or Username" value="{{ user }}">
@@ -183,6 +199,24 @@ HTML = '''
     <div class="mb-3">
         <input type="text" class="form-control" id="search_title" placeholder="Search by title...">
     </div>
+    {% if news %}
+        <h4>New in your series <small class="text-muted">({{ news|length }})</small></h4>
+        <p class="text-muted mb-2">Airing or announced anime related to something in your list, that you don't have yet.</p>
+        <div class="news-row mb-4">
+        {% for anime, watched_title, notified in news %}
+            <a class="news-card" href="{{ url_for('anime_detail', anime_id=anime.id, user=user) }}">
+                <img src="{{ anime.cover }}" alt="cover">
+                <div class="p-2">
+                    <div class="news-title" title="{{ anime.title }}">{{ anime.title }}</div>
+                    <div>{{ format_status(anime.status)|safe }} <span class="badge bg-light text-dark">{{ anime.type }}</span></div>
+                    <div class="news-meta">From <i>{{ watched_title }}</i></div>
+                    {% if anime.status == 'RELEASING' %}<div class="news-meta">Ep. {{ anime.latest_aired_episode or '?' }}/{{ anime.episodes or '?' }}</div>{% endif %}
+                    <div class="news-meta">{{ 'Notified' if notified else 'Not notified' }}</div>
+                </div>
+            </a>
+        {% endfor %}
+        </div>
+    {% endif %}
     {% if anime_list is not none %}
         <h4>Anime watched by user: <b>{{ user }}</b></h4>
         <div class="mb-2"><b>Results found:</b> <span id="results-count"></span></div>
@@ -426,10 +460,86 @@ app.jinja_env.globals.update(format_status=format_status)
 app.jinja_env.globals.update(format_type=format_type)
 
 
+def get_default_user() -> str:
+    """User shown when no ?user= is given: DEFAULT_WEB_USER from the env,
+    otherwise the first registered AniList username."""
+    env_user = os.getenv("DEFAULT_WEB_USER", "").strip()
+    if env_user:
+        return env_user
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT anilist_username FROM users WHERE COALESCE(anilist_username, '') != '' ORDER BY id LIMIT 1")
+    res = cursor.fetchone()
+    conn.close()
+    return res[0] if res else ''
+
+
+def get_stats(anilist_id) -> dict:
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    cur = conn.cursor()
+    stats = {
+        "anime_count": cur.execute("SELECT COUNT(*) FROM anime").fetchone()[0],
+        "ungrouped": cur.execute("SELECT COUNT(*) FROM anime WHERE related_to = ''").fetchone()[0],
+        "last_update": format_date(cur.execute("SELECT MAX(updated_at) FROM anime").fetchone()[0] or 0),
+        "last_activity": None,
+        "related_notified": 0,
+    }
+    if anilist_id:
+        row = cur.execute("SELECT last_activity_checked FROM users WHERE anilist_id = ?", (anilist_id,)).fetchone()
+        if row:
+            stats["last_activity"] = format_date(row[0] or 0)
+    try:
+        stats["related_notified"] = cur.execute("SELECT COUNT(*) FROM related_notifications").fetchone()[0]
+    except sqlite3.OperationalError:
+        pass
+    conn.close()
+    return stats
+
+
+def get_related_news(anilist_id) -> list:
+    """Airing or announced anime in the user's groups that are not in their list."""
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    cur = conn.cursor()
+    watched = cur.execute(
+        "SELECT a.id, a.title, a.related_to FROM user_anime ua JOIN anime a ON ua.anime_id = a.id WHERE ua.anilist_user_id = ?",
+        (anilist_id,)).fetchall()
+    watched_ids = set(w[0] for w in watched)
+    group_to_title: dict[str, str] = {}
+    for _, title, related_to in watched:
+        for g in (related_to or '').split('|'):
+            if g:
+                group_to_title.setdefault(g, title)
+    rows = cur.execute(
+        """SELECT id, related_to FROM anime
+           WHERE status IN ('RELEASING', 'NOT_YET_RELEASED') AND COALESCE(type, '') != 'MUSIC' AND related_to != ''""").fetchall()
+    notified = set()
+    try:
+        notified = set(r[0] for r in cur.execute(
+            """SELECT rn.anime_id FROM related_notifications rn JOIN users u ON u.telegram_id = rn.telegram_id
+               WHERE u.anilist_id = ?""", (anilist_id,)).fetchall())
+    except sqlite3.OperationalError:
+        pass
+    conn.close()
+    news = []
+    for anime_id, related_to in rows:
+        if anime_id in watched_ids:
+            continue
+        common = set(v for v in related_to.split('|') if v) & group_to_title.keys()
+        if not common:
+            continue
+        anime = get_anime_data(anime_id)
+        if anime:
+            news.append((anime, group_to_title[sorted(common)[0]], anime_id in notified))
+    # airing first, then by start date
+    news.sort(key=lambda n: (n[0].status != 'RELEASING', n[0].start_date or 0))
+    return news
+
+
 @app.route('/', methods=['GET'])
 def index():
     start = time.time()
-    user = request.args.get('user', '').strip()
+    user = request.args.get('user', '').strip() or get_default_user()
     log.debug(f"User: {user}")
     anime_list = None
     if user:
@@ -484,8 +594,16 @@ def index():
                                   updated_date_fmt, music_correlated, music_not_watched, notyet_correlated, notyet_not_watched))
             anime_list.sort(
                 key=lambda x: (-x[3], -x[1], x[0].title.lower()), reverse=True)
+    resolved_id = None
+    if user:
+        try:
+            resolved_id = int(user)
+        except ValueError:
+            resolved_id = get_anilist_id_from_username(user)
+    stats = get_stats(resolved_id)
+    news = get_related_news(resolved_id) if resolved_id else []
     log.info(f"Time taken: {time.time() - start}")
-    return render_template_string(HTML, user=user, anime_list=anime_list)
+    return render_template_string(HTML, user=user, anime_list=anime_list, stats=stats, news=news)
 
 
 @app.route('/anime/<int:anime_id>')

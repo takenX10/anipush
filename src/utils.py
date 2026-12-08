@@ -62,7 +62,7 @@ def format_type(type_str: str):
     return t.replace('_', ' ').title()
 
 
-def send_telegram_notification(telegram_id: int, anime: AnimeData, notification_type: str):
+def send_telegram_notification(telegram_id: int, anime: AnimeData, notification_type: str, related_title: str | None = None):
     try:
         url = f"https://api.telegram.org/bot{custom_config.BOT_TOKEN}/sendPhoto"
         custom_text = ""
@@ -76,17 +76,34 @@ def send_telegram_notification(telegram_id: int, anime: AnimeData, notification_
         elif notification_type == "episode_update":
             custom_text = "New episode out!"
             sub_text = f"The <b>episode {anime.latest_aired_episode or anime.episodes}</b> of {anime.title} is out!"
-        caption = (
-            f"<b>🔔 {custom_text}!</b>\n"
-            f"\n{sub_text}\n\n"
-            f"<b>Title:</b> {anime.title}\n"
-            f"<b>Type:</b> {format_type(anime.type)}\n"
-            f"<b>Status:</b> {format_status_plain(anime.status)}\n"
-            f"<b>Episodes:</b> {anime.episodes}\n"
-            f"<b>Latest aired episode:</b> {anime.latest_aired_episode}\n" if anime.latest_aired_episode else ""
-            f"<b>Start date:</b> {format_date(anime.start_date)}\n" if anime.start_date else ""
-            f"<b>Updated at:</b> {format_date(anime.updated_date)}" if anime.updated_date else ""
-        )
+        elif notification_type == "related":
+            status = (anime.status or '').upper()
+            if status == "NOT_YET_RELEASED":
+                custom_text = "New related anime announced"
+            elif status == "RELEASING":
+                custom_text = "Related anime is airing"
+            else:
+                custom_text = "Related anime finished"
+            sub_text = (
+                f"<b>{anime.title}</b> ({format_type(anime.type)}) is related to "
+                f"<i>{related_title}</i>, which is in your list. "
+                f"Status: <b>{format_status_plain(anime.status)}</b>"
+            )
+        lines = [
+            f"<b>🔔 {custom_text}</b>\n",
+            f"{sub_text}\n",
+            f"<b>Title:</b> {anime.title}",
+            f"<b>Type:</b> {format_type(anime.type)}",
+            f"<b>Status:</b> {format_status_plain(anime.status)}",
+            f"<b>Episodes:</b> {anime.episodes}",
+        ]
+        if anime.latest_aired_episode:
+            lines.append(f"<b>Latest aired episode:</b> {anime.latest_aired_episode}")
+        if anime.start_date and anime.start_date < 4102444800:  # AniList uses far-future dates for unknown
+            lines.append(f"<b>Start date:</b> {format_date(anime.start_date)}")
+        if anime.updated_date:
+            lines.append(f"<b>Updated at:</b> {format_date(anime.updated_date)}")
+        caption = "\n".join(lines)
         data = {
             'chat_id': str(telegram_id),
             'caption': caption,

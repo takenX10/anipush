@@ -3,7 +3,7 @@ import sqlite3
 from custom_logging import set_logger
 from anilist_api_interactor import get_anilist_id_from_username, get_anime_data_from_id, get_new_updates, get_new_user_activity, get_watched_anime
 from custom_dataclasses import AnimeData, AnimeRelation
-from db_interactor import add_anime_bulk, add_relations_bulk, add_user_anime_bulk, check_anime_in_db, delete_user_anime_bulk, find_next_unrelated_anime, get_anime_data, get_anime_relations, get_last_updated_at, get_last_user_activity, get_user_id_list, get_users_missing_ani_id, update_anime_related_to, update_last_user_activity, update_user_anilist_id, send_telegram_notification
+from db_interactor import add_anime_bulk, add_relations_bulk, add_user_anime_bulk, check_anime_in_db, delete_user_anime_bulk, find_next_unrelated_anime, get_anime_data, get_anime_relations, get_last_updated_at, get_last_user_activity, get_user_id_list, get_users_missing_ani_id, update_anime_related_to, update_last_user_activity, update_user_anilist_id, send_telegram_notification, get_related_anime_candidates, mark_related_notified
 from utils import send_healthcheck
 import custom_config
 log = set_logger("DAEMON_CONNECTORS")
@@ -128,7 +128,6 @@ def update_anime_database():
     previous_id = -1
     while True:
         related_id = find_next_unrelated_anime(offset)
-        previous_id = related_id
         if related_id is None:
             if len(ANIME_TO_SEARCH) == 0:
                 return
@@ -154,6 +153,7 @@ def update_anime_database():
         if previous_id == related_id:
             offset += 1
             continue
+        previous_id = related_id
         success = update_database_relations(related_id)
         if not success:
             offset += 1
@@ -226,9 +226,25 @@ def notify_users_anime_updates():
         f"[+] Done notifying users about new anime episodes, notified {len(rows)} updates")
 
 
+def notify_users_related_anime():
+    """Notify users about new or changed anime that belong to a group they
+    already watched something from, even if the anime is not in their list."""
+    log.info("[.] Checking related anime to notify users")
+    candidates = get_related_anime_candidates()
+    for telegram_id, anime_id, status, watched_title in candidates:
+        anime = get_anime_data(anime_id)
+        if anime is None:
+            log.warning(f"[!] Could not find anime with id {anime_id} for related notification")
+            continue
+        send_telegram_notification(telegram_id, anime, "related", watched_title)
+        mark_related_notified([(telegram_id, anime_id, status)])
+    log.info(f"[+] Done notifying related anime, notified {len(candidates)} updates")
+
+
 def main_daemon_job():
     update_anime_database()
     check_new_user_activity()
     process_users_with_missing_anilist_id()
     notify_users_anime_updates()
+    notify_users_related_anime()
     send_healthcheck()

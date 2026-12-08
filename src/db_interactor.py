@@ -1,4 +1,5 @@
 import sqlite3
+import time
 import custom_config
 from custom_dataclasses import AnimeData, AnimeRelation
 from custom_logging import set_logger
@@ -39,7 +40,128 @@ def run_migrations():
     add_column("anime", "start_date", "INTEGER DEFAULT 0")
     add_column("anime", "old_status", "TEXT")
     add_column("users", "anilist_username", "TEXT")
+    create_related_notifications_table()
     log.info("\t[-] Done running migrations")
+
+
+RELATED_NOTIFY_STATUSES = ("NOT_YET_RELEASED", "RELEASING", "FINISHED")
+RELATED_SKIP_TYPES = ("MUSIC",)
+
+
+def create_related_notifications_table():
+    """Creates the table that tracks which related anime were already
+    notified. The first time it is created, every anime that would be
+    notified right now is marked as already notified, so that users do not
+    receive notifications for things released in the past."""
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='related_notifications'")
+    exists = cur.fetchone() is not None
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS related_notifications (
+            telegram_id INTEGER,
+            anime_id INTEGER,
+            status TEXT,
+            notified_at INTEGER DEFAULT (strftime('%s','now')),
+            PRIMARY KEY (telegram_id, anime_id, status)
+        );
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT
+        );
+    """)
+    conn.commit()
+    conn.close()
+    if exists:
+        return
+    log.info("\t\t[.] Seeding related_notifications with the current state (no backfill)")
+    baseline = int(time.time())
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES ('related_baseline', ?)", (str(baseline),))
+    conn.commit()
+    conn.close()
+    seed = _compute_related_candidates(ignore_baseline=True)
+    mark_related_notified([(t, a, st) for t, a, st, _ in seed])
+    log.info(f"\t\t[+] Seeded {len(seed)} related anime as already notified")
+
+
+def _split_groups(related_to: str | None) -> set[str]:
+    return set(v for v in (related_to or '').split('|') if v)
+
+
+def _compute_related_candidates(ignore_baseline: bool = False) -> list[tuple[int, int, str, str]]:
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    cur = conn.cursor()
+    baseline = 0
+    if not ignore_baseline:
+        cur.execute("SELECT value FROM settings WHERE key='related_baseline'")
+        row = cur.fetchone()
+        baseline = int(row[0]) if row else int(time.time())
+
+    cur.execute("SELECT telegram_id, anilist_id FROM users WHERE telegram_id != -1 AND anilist_id != -1")
+    users = cur.fetchall()
+
+    status_ph = ','.join('?' * len(RELATED_NOTIFY_STATUSES))
+    type_ph = ','.join('?' * len(RELATED_SKIP_TYPES))
+    cur.execute(
+        f"""SELECT id, status, related_to, updated_at FROM anime
+            WHERE status IN ({status_ph}) AND COALESCE(type,'') NOT IN ({type_ph})
+              AND related_to != '' AND updated_at > ?""",
+        (*RELATED_NOTIFY_STATUSES, *RELATED_SKIP_TYPES, baseline)
+    )
+    anime_rows = cur.fetchall()
+
+    cur.execute("SELECT telegram_id, anime_id, status FROM related_notifications")
+    already = set(cur.fetchall())
+    notified_anime = set((t, a) for t, a, _ in already)
+
+    result: list[tuple[int, int, str, str]] = []
+    for telegram_id, anilist_id in users:
+        cur.execute(
+            """SELECT a.id, a.title, a.related_to FROM user_anime ua
+                JOIN anime a ON ua.anime_id = a.id
+                WHERE ua.anilist_user_id = ?""", (anilist_id,))
+        watched = cur.fetchall()
+        watched_ids = set(w[0] for w in watched)
+        group_to_title: dict[str, str] = {}
+        for _, title, related_to in watched:
+            for g in _split_groups(related_to):
+                group_to_title.setdefault(g, title)
+        for anime_id, status, related_to, _ in anime_rows:
+            if anime_id in watched_ids:
+                continue
+            common = _split_groups(related_to) & group_to_title.keys()
+            if not common:
+                continue
+            if (telegram_id, anime_id, status) in already:
+                continue
+            # Finished anime are only interesting if we were already following them
+            if status == "FINISHED" and (telegram_id, anime_id) not in notified_anime and not ignore_baseline:
+                continue
+            result.append((telegram_id, anime_id, status, group_to_title[sorted(common)[0]]))
+    conn.close()
+    return result
+
+
+def get_related_anime_candidates() -> list[tuple[int, int, str, str]]:
+    """Returns (telegram_id, anime_id, status, watched_title) for every
+    related anime the user has not been notified about in its current status."""
+    return _compute_related_candidates()
+
+
+def mark_related_notified(rows: list[tuple[int, int, str]]):
+    if not rows:
+        return
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    conn.executemany(
+        "INSERT OR IGNORE INTO related_notifications (telegram_id, anime_id, status) VALUES (?, ?, ?)", rows)
+    conn.commit()
+    conn.close()
 
 
 def init_db():
