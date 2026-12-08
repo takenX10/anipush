@@ -2,7 +2,7 @@
 {% block title %}Anipush · {{ user }}{% endblock %}
 
 {% block style %}
-    .hero { margin: 32px 0 8px; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .hero { margin: 32px 0 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
     .hero h1 { margin: 0; font-size: 30px; letter-spacing: -.02em; font-weight: 700; }
     .hero .sub { color: var(--text-3); margin-top: 4px; }
 
@@ -18,7 +18,7 @@
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; transition: grid-template-columns .35s var(--ease), gap .35s var(--ease); }
     .layout.news-closed { grid-template-columns: minmax(0, 1fr) 0px; gap: 0; }
     .sidebar {
-        position: sticky; top: 78px; margin-top: 36px; max-height: calc(100vh - 96px); display: flex; flex-direction: column;
+        position: sticky; top: 78px; margin-top: 32px; max-height: calc(100vh - 96px); display: flex; flex-direction: column;
         background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
         transition: opacity .3s var(--ease), transform .35s var(--ease);
     }
@@ -89,48 +89,47 @@
 {% endblock %}
 
 {% block content %}
-    <section class="hero">
-        <div>
-            <h1>Your series</h1>
-            <div class="sub">What's new and how far you are in every series you started</div>
-        </div>
-        <div class="toolbar">
-            <label class="search">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="6"/><path d="m14 14 3.5 3.5" stroke-linecap="round"/></svg>
-                <input class="input" id="search" placeholder="Search a title…" autocomplete="off">
-            </label>
-            {% if news %}
-            <button class="btn" id="news-btn" type="button">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5c-2.8 0-4.5 2-4.5 4.6v2.6L4 13h12l-1.5-2.3V8.1c0-2.6-1.7-4.6-4.5-4.6zM8.3 15.5a1.8 1.8 0 0 0 3.4 0"/></svg>
-                New <span class="badge-count">{{ news|length }}</span>
-            </button>
-            {% endif %}
-            <button class="btn" id="filters-btn" type="button" aria-expanded="false">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 5h14M6 10h8M8.5 15h3"/></svg>
-                Filters <span class="badge-count" id="filters-count" hidden></span>
-            </button>
-        </div>
-    </section>
-
-    <div class="collapse" id="filters">
-        <div>
-            <div class="panel" style="margin-top: 16px;">
-                <p class="panel-note">While you search, completed and not interested series are shown too.</p>
-                <div class="tchips">
-                    <label class="tchip"><input type="checkbox" data-filter="completed"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Show completed</span></label>
-                    <label class="tchip"><input type="checkbox" data-filter="music"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Count music videos</span></label>
-                    <label class="tchip"><input type="checkbox" data-filter="notyet"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Count unreleased</span></label>
-                    <label class="tchip"><input type="checkbox" data-filter="ignored"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Show not interested</span></label>
-                </div>
-            </div>
-        </div>
-    </div>
-
     {% if not anilist_id %}
         <div class="empty show">No AniList user found for “{{ user }}”. Use the button at the top right to pick another one.</div>
     {% else %}
         <div class="layout{% if not news %} news-closed{% endif %}" id="layout">
         <div>
+        <section class="hero">
+            <div>
+                <h1>Your series</h1>
+            </div>
+            <div class="toolbar">
+                <label class="search">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="6"/><path d="m14 14 3.5 3.5" stroke-linecap="round"/></svg>
+                    <input class="input" id="search" placeholder="Search a title…" autocomplete="off">
+                </label>
+                {% if news %}
+                <button class="btn" id="news-btn" type="button">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5c-2.8 0-4.5 2-4.5 4.6v2.6L4 13h12l-1.5-2.3V8.1c0-2.6-1.7-4.6-4.5-4.6zM8.3 15.5a1.8 1.8 0 0 0 3.4 0"/></svg>
+                    New <span class="badge-count">{{ news|length }}</span>
+                </button>
+                {% endif %}
+                <button class="btn" id="filters-btn" type="button" aria-expanded="false">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 5h14M6 10h8M8.5 15h3"/></svg>
+                    Filters <span class="badge-count" id="filters-count" hidden></span>
+                </button>
+            </div>
+        </section>
+
+        <div class="collapse" id="filters">
+            <div>
+                <div class="panel" style="margin-top: 16px;">
+                    <p class="panel-note">While you search, completed and not interested series are shown too.</p>
+                    <div class="tchips">
+                        <label class="tchip"><input type="checkbox" data-filter="completed"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Show completed</span></label>
+                        <label class="tchip"><input type="checkbox" data-filter="music"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Count music videos</span></label>
+                        <label class="tchip"><input type="checkbox" data-filter="notyet"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Count unreleased</span></label>
+                        <label class="tchip"><input type="checkbox" data-filter="ignored"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Show not interested</span></label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="section-head"><h2 id="grid-title">Watched</h2><span class="muted" id="results-count"></span></div>
         <div class="grid" id="grid">
             {% for g in groups %}
