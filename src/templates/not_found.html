@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block content %}
+    <div class="empty show" style="padding-top: 120px;">
+        <h2 style="color: var(--text); margin: 0 0 8px;">Anime not found</h2>
+        <p>It's not in the local database.</p>
+        <a class="btn" href="{{ link('index') }}">Back to your series</a>
+    </div>
+{% endblock %}

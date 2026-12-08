@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Anipush{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0d0f14;
+            --bg-soft: #141821;
+            --surface: #181c26;
+            --surface-2: #1f2430;
+            --border: #2a3040;
+            --text: #e8eaf0;
+            --text-2: #a3a9b8;
+            --text-3: #6d7488;
+            --accent: #8b7cff;
+            --accent-2: #b3a8ff;
+            --accent-glow: rgba(139, 124, 255, .35);
+            --green: #4ade80;
+            --blue: #60a5fa;
+            --amber: #fbbf24;
+            --red: #f87171;
+            --gray: #94a3b8;
+            --radius: 16px;
+            --radius-sm: 10px;
+            --ease: cubic-bezier(.2, .8, .2, 1);
+            --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+        }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; }
+        body {
+            background: radial-gradient(1200px 600px at 10% -10%, rgba(139,124,255,.12), transparent 60%),
+                        radial-gradient(900px 500px at 110% 10%, rgba(96,165,250,.08), transparent 60%),
+                        var(--bg);
+            background-attachment: fixed;
+            color: var(--text);
+            font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+            font-size: 15px;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+            min-height: 100vh;
+        }
+        a { color: inherit; text-decoration: none; }
+        button, input { font: inherit; color: inherit; }
+        .wrap { max-width: 1320px; margin: 0 auto; padding: 0 24px 64px; }
+
+        /* Top bar */
+        .topbar {
+            position: sticky; top: 0; z-index: 50;
+            backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+            background: rgba(13, 15, 20, .72);
+            border-bottom: 1px solid rgba(255,255,255,.04);
+        }
+        .topbar-inner { max-width: 1320px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; gap: 16px; }
+        .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
+        .brand-dot { width: 28px; height: 28px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), #5b8cff); box-shadow: 0 0 18px var(--accent-glow); display: grid; place-items: center; font-size: 14px; }
+        .spacer { flex: 1; }
+
+        /* Buttons & chips */
+        .btn {
+            display: inline-flex; align-items: center; gap: 8px;
+            background: var(--surface); border: 1px solid var(--border);
+            padding: 8px 14px; border-radius: 999px; cursor: pointer;
+            transition: background .2s var(--ease), border-color .2s var(--ease), transform .15s var(--ease), box-shadow .2s var(--ease);
+            font-size: 14px; font-weight: 500; white-space: nowrap;
+        }
+        .btn:hover { background: var(--surface-2); border-color: #3a4256; }
+        .btn:active { transform: scale(.97); }
+        .btn.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+        .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .btn-primary:hover { background: #7a6af5; border-color: #7a6af5; }
+        .btn-ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+        .btn-ghost:hover { background: var(--surface); color: var(--text); }
+        .btn svg { width: 16px; height: 16px; }
+        .avatar { width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, #f472b6, var(--accent)); display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; }
+        .badge-count { background: var(--accent); color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 7px; font-weight: 600; }
+
+        .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
+        .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+        .st-finished { color: var(--green); background: rgba(74,222,128,.12); }
+        .st-airing { color: var(--blue); background: rgba(96,165,250,.14); }
+        .st-airing .dot { animation: pulse 1.6s infinite; }
+        .st-upcoming { color: var(--amber); background: rgba(251,191,36,.12); }
+        .st-cancelled { color: var(--red); background: rgba(248,113,113,.12); }
+        .st-hiatus, .st-other { color: var(--gray); background: rgba(148,163,184,.12); }
+        @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.7); } }
+
+        /* Popover */
+        .pop-anchor { position: relative; }
+        .popover {
+            position: absolute; right: 0; top: calc(100% + 10px); min-width: 300px;
+            background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+            box-shadow: var(--shadow); padding: 16px;
+            opacity: 0; transform: translateY(-6px) scale(.98); pointer-events: none;
+            transition: opacity .2s var(--ease), transform .2s var(--ease);
+            z-index: 60;
+        }
+        .popover.open { opacity: 1; transform: none; pointer-events: auto; }
+        .popover h4 { margin: 0 0 4px; font-size: 14px; }
+        .popover p { margin: 0 0 12px; color: var(--text-3); font-size: 13px; }
+        .input {
+            width: 100%; background: var(--bg-soft); border: 1px solid var(--border);
+            border-radius: var(--radius-sm); padding: 10px 12px; outline: none;
+            transition: border-color .2s var(--ease), box-shadow .2s var(--ease);
+        }
+        .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+        .row { display: flex; gap: 8px; }
+
+        /* Toggle switch */
+        .switch { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 4px; cursor: pointer; user-select: none; }
+        .switch + .switch { border-top: 1px solid rgba(255,255,255,.04); }
+        .switch .label { font-size: 14px; }
+        .switch .hint { display: block; font-size: 12px; color: var(--text-3); }
+        .switch input { display: none; }
+        .track {
+            position: relative; flex: none; width: 42px; height: 24px; border-radius: 999px;
+            background: var(--surface-2); border: 1px solid var(--border);
+            transition: background .25s var(--ease), border-color .25s var(--ease);
+        }
+        .track::after {
+            content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+            background: var(--text-2); box-shadow: 0 2px 6px rgba(0,0,0,.4);
+            transition: transform .25s var(--ease), background .25s var(--ease);
+        }
+        .switch input:checked + .track { background: var(--accent); border-color: var(--accent); }
+        .switch input:checked + .track::after { transform: translateX(18px); background: #fff; }
+
+        /* Section headings */
+        .section-head { display: flex; align-items: baseline; gap: 10px; margin: 36px 0 14px; }
+        .section-head h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+        .section-head .muted { color: var(--text-3); font-size: 14px; }
+
+        /* Cover cards */
+        .cover { position: relative; overflow: hidden; background: var(--surface-2); }
+        .cover img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s var(--ease), filter .3s var(--ease); }
+        .cover .chip { background: rgba(13,15,20,.78); }
+        .cover .chip.st-finished, .cover .chip.seen { color: var(--green); }
+        .cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(10,12,16,.85)); pointer-events: none; }
+
+        .fade-in { animation: fadeUp .5s var(--ease) both; }
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+        .empty { text-align: center; color: var(--text-3); padding: 60px 0; display: none; }
+        .empty.show { display: block; animation: fadeUp .4s var(--ease) both; }
+        .toast {
+            position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px);
+            background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px;
+            padding: 10px 14px 10px 18px; box-shadow: var(--shadow); display: flex; gap: 12px; align-items: center;
+            opacity: 0; pointer-events: none; transition: opacity .25s var(--ease), transform .25s var(--ease); z-index: 100; font-size: 14px;
+        }
+        .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+        .toast button { background: none; border: none; color: var(--accent-2); font-weight: 600; cursor: pointer; }
+
+        @media (max-width: 640px) {
+            .wrap { padding: 0 16px 48px; }
+            .topbar-inner { padding: 12px 16px; }
+            .brand span.name { display: none; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation: none !important; transition: none !important; }
+        }
+        {% block style %}{% endblock %}
+    </style>
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-inner">
+        <a class="brand" href="{{ link('index') }}"><span class="brand-dot">🔔</span><span class="name">Anipush</span></a>
+        <div class="spacer"></div>
+        {% block topbar_actions %}{% endblock %}
+        <div class="pop-anchor">
+            <button class="btn" id="user-btn" type="button" aria-haspopup="true">
+                <span class="avatar">{{ (user or '?')[:1]|upper }}</span>{{ user or 'No user' }}
+                <svg viewBox="0 0 20 20" fill="currentColor"><path d="M5.5 7.5 10 12l4.5-4.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+            </button>
+            <div class="popover" id="user-pop">
+                <h4>Switch user</h4>
+                <p>Show another AniList user. Leave empty to go back to the default one.</p>
+                <form method="get" action="{{ url_for('index') }}" class="row">
+                    <input class="input" name="user" placeholder="AniList username or ID" autocomplete="off">
+                    <button class="btn btn-primary" type="submit">Go</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</header>
+<main class="wrap">
+    {% block content %}{% endblock %}
+</main>
+<div class="toast" id="toast"><span id="toast-text"></span><button id="toast-undo" type="button">Undo</button></div>
+<script>
+    (function () {
+        const btn = document.getElementById('user-btn');
+        const pop = document.getElementById('user-pop');
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            pop.classList.toggle('open');
+            if (pop.classList.contains('open')) setTimeout(() => pop.querySelector('input').focus(), 50);
+        });
+        pop.addEventListener('click', (e) => e.stopPropagation());
+        document.addEventListener('click', () => pop.classList.remove('open'));
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.classList.remove('open'); });
+    })();
+
+    // Entry animations hold their final transform; drop them once done so hover effects work
+    document.addEventListener('animationend', (e) => { if (e.target.classList && e.target.classList.contains('fade-in')) { e.target.classList.remove('fade-in'); e.target.style.animationDelay = ''; } });
+
+    const Anipush = {
+        user: {{ (user or '')|tojson }},
+        async setIgnored(group, ignored) {
+            const res = await fetch('{{ url_for("api_ignore") }}', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user: this.user, group: group, ignored: ignored })
+            });
+            return res.ok;
+        },
+        async setAnimeIgnored(anime, ignored) {
+            const res = await fetch('{{ url_for("api_ignore") }}', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user: this.user, anime: anime, ignored: ignored })
+            });
+            return res.ok;
+        },
+        toast(text, onUndo) {
+            const t = document.getElementById('toast');
+            document.getElementById('toast-text').textContent = text;
+            const undo = document.getElementById('toast-undo');
+            undo.style.display = onUndo ? '' : 'none';
+            undo.onclick = () => { t.classList.remove('show'); onUndo && onUndo(); };
+            t.classList.add('show');
+            clearTimeout(this._tt);
+            this._tt = setTimeout(() => t.classList.remove('show'), 4500);
+        }
+    };
+</script>
+{% block script %}{% endblock %}
+</body>
+</html>

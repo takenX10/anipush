@@ -1,0 +1,220 @@
+{% extends 'base.html' %}
+{% block title %}{{ anime.title }} · Anipush{% endblock %}
+
+{% block style %}
+    .banner { position: relative; margin: 0 -24px; height: 260px; overflow: hidden; }
+    .banner img { width: 100%; height: 100%; object-fit: cover; filter: blur(28px) saturate(1.3); transform: scale(1.2); opacity: .45; }
+    .banner { -webkit-mask-image: linear-gradient(#000 30%, transparent); mask-image: linear-gradient(#000 30%, transparent); }
+    .head { position: relative; display: grid; grid-template-columns: 220px 1fr; gap: 32px; margin-top: -190px; z-index: 2; }
+    .head .poster { border-radius: var(--radius); overflow: hidden; aspect-ratio: 3/4; box-shadow: 0 20px 50px rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.08); background: var(--surface-2); }
+    .head .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .back { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 14px; margin-bottom: 14px; transition: color .2s var(--ease), transform .2s var(--ease); }
+    .back:hover { color: var(--text); transform: translateX(-3px); }
+    .eyebrow { color: var(--accent-2); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+    .head h1 { margin: 6px 0 12px; font-size: 32px; line-height: 1.15; letter-spacing: -.02em; }
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+    .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-top: 22px; max-width: 640px; }
+    .fact { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 14px; }
+    .fact .k { color: var(--text-3); font-size: 12px; }
+    .fact .v { font-weight: 600; margin-top: 2px; }
+
+    .series-bar { margin-top: 40px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
+    .series-bar .grow { flex: 1; min-width: 220px; }
+    .series-bar .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+    .series-bar .top b { font-size: 18px; }
+    .series-bar .top span { color: var(--text-3); font-size: 13px; }
+    .progress { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+    .progress > span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--accent), #5b8cff); transition: width .8s var(--ease); }
+    .progress.done > span { background: linear-gradient(90deg, #22c55e, var(--green)); }
+    .inline-switches { display: flex; gap: 18px; flex-wrap: wrap; }
+    .inline-switches .switch { padding: 4px 0; border: none; }
+    .btn.danger:hover { border-color: rgba(248,113,113,.6); color: var(--red); }
+    .btn.on { border-color: rgba(248,113,113,.6); color: var(--red); }
+
+    .entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px; }
+    .entry { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; transition: transform .3s var(--ease), border-color .3s var(--ease), box-shadow .3s var(--ease), opacity .3s var(--ease); }
+    .entry:hover { transform: translateY(-4px); border-color: #3a4256; box-shadow: var(--shadow); }
+    .entry:hover .cover img { transform: scale(1.06); }
+    .entry.current { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .entry .cover { aspect-ratio: 3/4; }
+    .entry .cover .tl { position: absolute; top: 10px; left: 10px; z-index: 2; }
+    .entry .cover .bl { position: absolute; left: 10px; bottom: 10px; z-index: 2; display: flex; gap: 6px; flex-wrap: wrap; }
+    .entry .cover .chip { backdrop-filter: blur(8px); }
+    .entry .body { padding: 12px 14px 14px; }
+    .entry .t { font-weight: 600; font-size: 14px; line-height: 1.3; min-height: 2.6em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .entry .m { color: var(--text-3); font-size: 12px; margin-top: 6px; display: flex; justify-content: space-between; }
+    .seen { color: var(--green); background: rgba(74,222,128,.14); }
+    .unseen { color: var(--text-2); background: rgba(13,15,20,.6); }
+    .skipchip { color: var(--text-2); background: rgba(13,15,20,.75); }
+    .entry .skip {
+        position: absolute; top: 10px; right: 10px; z-index: 3; height: 30px; padding: 0 10px; border-radius: 999px;
+        display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
+        border: 1px solid rgba(255,255,255,.12); background: rgba(13,15,20,.65); backdrop-filter: blur(8px); color: var(--text); cursor: pointer;
+        opacity: 0; transform: translateY(-4px); transition: opacity .2s var(--ease), transform .2s var(--ease), background .2s var(--ease);
+    }
+    .entry:hover .skip, .entry .skip:focus-visible { opacity: 1; transform: none; }
+    .entry .skip:hover { background: rgba(248,113,113,.85); border-color: transparent; }
+    .entry .skip svg { width: 14px; height: 14px; }
+    @media (hover: none) { .entry .skip { opacity: 1; transform: none; } }
+    .entry.skipped { opacity: .45; }
+    .entry.skipped .cover img { filter: grayscale(1); }
+    .entry.skipped .skip { opacity: 1; transform: none; }
+    .entry.skipped .skip:hover { background: rgba(74,222,128,.85); }
+    .entry.filtered { display: none; }
+
+    @media (max-width: 720px) {
+        .banner { margin: 0 -16px; height: 200px; }
+        .head { grid-template-columns: 1fr; margin-top: -150px; gap: 20px; }
+        .head .poster { width: 160px; }
+        .head h1 { font-size: 26px; }
+    }
+{% endblock %}
+
+{% block content %}
+    <div class="banner"><img src="{{ anime.cover }}" alt=""></div>
+    <section class="head fade-in">
+        <div class="poster"><img src="{{ anime.cover }}" alt=""></div>
+        <div>
+            <a class="back" href="{{ link('index') }}">
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 15l-5-5 5-5"/></svg>
+                Back to your series
+            </a>
+            {% if rep.id != anime.id %}<div class="eyebrow">Part of {{ rep.title }}</div>{% endif %}
+            <h1>{{ anime.title }}</h1>
+            <div class="chips">
+                <span class="chip st-{{ status_class(anime.status) }}"><span class="dot"></span>{{ format_status_plain(anime.status) }}</span>
+                <span class="chip">{{ format_type(anime.type) }}</span>
+                {% if anime.id in watched %}<span class="chip seen">✓ Watched</span>{% endif %}
+            </div>
+            <div class="facts">
+                <div class="fact"><div class="k">Episodes</div><div class="v">{{ anime.episodes or '?' }}</div></div>
+                <div class="fact"><div class="k">Latest aired</div><div class="v">{{ anime.latest_aired_episode or '?' }}</div></div>
+                <div class="fact"><div class="k">Start date</div><div class="v">{{ fmt_date(anime.start_date) }}</div></div>
+                <div class="fact"><div class="k">Updated</div><div class="v">{{ fmt_date(anime.updated_at) }}</div></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="series-bar fade-in" style="animation-delay: 80ms">
+        <div class="grow">
+            <div class="top"><b id="sb-count"></b><span id="sb-pct"></span></div>
+            <div class="progress" id="sb-progress"><span></span></div>
+        </div>
+        <div class="inline-switches">
+            <label class="switch"><span class="label">Count music</span><input type="checkbox" data-filter="music"><span class="track"></span></label>
+            <label class="switch"><span class="label">Count unreleased</span><input type="checkbox" data-filter="notyet"><span class="track"></span></label>
+        </div>
+        {% if anilist_id %}
+        <button class="btn danger{% if ignored %} on{% endif %}" id="series-ignore" type="button">
+            {{ 'Series muted · undo' if ignored else 'Not interested in this series' }}
+        </button>
+        {% endif %}
+    </section>
+
+    <div class="section-head"><h2>In this series</h2><span class="muted">{{ correlated|length }} entries · hover one to mark it as not interesting</span></div>
+    <div class="entries" id="entries">
+        {% for r in correlated %}
+        {% set is_seen = r.id in watched %}
+        {% set is_skip = r.id in skipped %}
+        <div class="entry fade-in{% if r.id == anime.id %} current{% endif %}{% if is_skip %} skipped{% endif %}" style="animation-delay: {{ [loop.index0 * 30, 600]|min }}ms"
+             data-id="{{ r.id }}" data-type="{{ r.type }}" data-status="{{ r.status }}" data-watched="{{ 1 if is_seen else 0 }}" data-skipped="{{ 1 if is_skip else 0 }}">
+            {% if anilist_id %}
+            <button class="skip" type="button" title="Not interested: don't count it in the completion">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 3l14 14M8.6 8.6a2 2 0 0 0 2.8 2.8M6.2 6.3C4.4 7.4 3 9 2.5 10c1 2 3.8 5 7.5 5 1.3 0 2.5-.4 3.6-1M10 5c3.7 0 6.5 3 7.5 5-.4.8-1 1.7-1.8 2.5"/></svg>
+                <span>{{ 'Restore' if is_skip else 'Skip' }}</span>
+            </button>
+            {% endif %}
+            <a href="{{ link('anime_detail', anime_id=r.id) }}">
+                <div class="cover">
+                    <img src="{{ r.cover }}" alt="" loading="lazy">
+                    <div class="tl">
+                        {% if is_skip %}<span class="chip skipchip">Not interested</span>
+                        {% elif is_seen %}<span class="chip seen">✓ Watched</span>
+                        {% else %}<span class="chip unseen">Not watched</span>{% endif %}
+                    </div>
+                    <div class="bl">
+                        <span class="chip">{{ short_type(r.type) }}</span>
+                        {% if r.status != 'FINISHED' %}<span class="chip st-{{ status_class(r.status) }}"><span class="dot"></span>{{ format_status_plain(r.status) }}</span>{% endif %}
+                    </div>
+                </div>
+                <div class="body">
+                    <div class="t" title="{{ r.title }}">{{ r.title }}</div>
+                    <div class="m"><span>{{ fmt_date(r.start_date) }}</span><span>{{ r.episodes or '?' }} ep</span></div>
+                </div>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+    const KEY = 'anipush.filters';
+    let state = { music: false, notyet: false };
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(KEY) || '{}'); Object.assign(state, { music: !!stored.music, notyet: !!stored.notyet }); } catch (e) {}
+    const entries = Array.from(document.querySelectorAll('.entry'));
+    const inputs = document.querySelectorAll('[data-filter]');
+    inputs.forEach(i => { i.checked = state[i.dataset.filter]; });
+
+    function render() {
+        let total = 0, seen = 0;
+        entries.forEach(e => {
+            const music = e.dataset.type === 'MUSIC';
+            const notyet = e.dataset.status === 'NOT_YET_RELEASED';
+            const visible = (state.music || !music) && (state.notyet || !notyet);
+            e.classList.toggle('filtered', !visible);
+            if (!visible || e.dataset.skipped === '1') return;
+            total++;
+            if (e.dataset.watched === '1') seen++;
+        });
+        const pct = total ? seen / total * 100 : 0;
+        document.getElementById('sb-count').textContent = `${seen} / ${total} watched`;
+        document.getElementById('sb-pct').textContent = `${Math.round(pct)}% complete`;
+        const p = document.getElementById('sb-progress');
+        p.querySelector('span').style.width = pct + '%';
+        p.classList.toggle('done', total > 0 && seen >= total);
+    }
+
+    inputs.forEach(i => i.addEventListener('change', () => {
+        state[i.dataset.filter] = i.checked;
+        try { localStorage.setItem(KEY, JSON.stringify(Object.assign(stored, state))); } catch (e) {}
+        render();
+    }));
+
+    function applySkip(e, skipped) {
+        e.dataset.skipped = skipped ? '1' : '0';
+        e.classList.toggle('skipped', skipped);
+        e.querySelector('.skip span').textContent = skipped ? 'Restore' : 'Skip';
+        const tl = e.querySelector('.tl');
+        tl.innerHTML = skipped ? '<span class="chip skipchip">Not interested</span>'
+            : (e.dataset.watched === '1' ? '<span class="chip seen">✓ Watched</span>' : '<span class="chip unseen">Not watched</span>');
+    }
+
+    async function toggleSkip(e) {
+        const skipped = e.dataset.skipped !== '1';
+        applySkip(e, skipped); render();
+        const ok = await Anipush.setAnimeIgnored(parseInt(e.dataset.id, 10), skipped);
+        if (!ok) { applySkip(e, !skipped); render(); Anipush.toast('Something went wrong, try again'); return; }
+        const title = e.querySelector('.t').textContent;
+        Anipush.toast(skipped ? `“${title}” won't count anymore` : `“${title}” counts again`, () => toggleSkip(e));
+    }
+    entries.forEach(e => { const b = e.querySelector('.skip'); if (b) b.addEventListener('click', (ev) => { ev.preventDefault(); toggleSkip(e); }); });
+
+    const sb = document.getElementById('series-ignore');
+    if (sb) {
+        let ignored = {{ 'true' if ignored else 'false' }};
+        const group = {{ group_id|tojson }};
+        const paint = () => { sb.classList.toggle('on', ignored); sb.textContent = ignored ? 'Series muted · undo' : 'Not interested in this series'; };
+        sb.addEventListener('click', async () => {
+            ignored = !ignored; paint();
+            const ok = await Anipush.setIgnored(group, ignored);
+            if (!ok) { ignored = !ignored; paint(); Anipush.toast('Something went wrong, try again'); return; }
+            Anipush.toast(ignored ? 'Series hidden and muted: no more notifications for it' : 'Series is back');
+        });
+    }
+    render();
+})();
+</script>
+{% endblock %}

@@ -41,6 +41,7 @@ def run_migrations():
     add_column("anime", "old_status", "TEXT")
     add_column("users", "anilist_username", "TEXT")
     create_related_notifications_table()
+    create_ignored_groups_table()
     log.info("\t[-] Done running migrations")
 
 
@@ -90,6 +91,76 @@ def create_related_notifications_table():
     log.info(f"\t\t[+] Seeded {len(seed)} related anime as already notified")
 
 
+def create_ignored_groups_table():
+    """Series (groups) a user marked as "not interested anymore"."""
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS ignored_anime (
+            anilist_id INTEGER,
+            anime_id INTEGER,
+            created_at INTEGER DEFAULT (strftime('%s','now')),
+            PRIMARY KEY (anilist_id, anime_id)
+        );
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS ignored_groups (
+            anilist_id INTEGER,
+            group_id TEXT,
+            created_at INTEGER DEFAULT (strftime('%s','now')),
+            PRIMARY KEY (anilist_id, group_id)
+        );
+    """)
+    conn.commit()
+    conn.close()
+
+
+def get_ignored_groups(anilist_id: int) -> set[str]:
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    try:
+        rows = conn.execute(
+            "SELECT group_id FROM ignored_groups WHERE anilist_id = ?", (anilist_id,)).fetchall()
+    except sqlite3.OperationalError:
+        rows = []
+    conn.close()
+    return set(r[0] for r in rows)
+
+
+def set_group_ignored(anilist_id: int, group_id: str, ignored: bool):
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    if ignored:
+        conn.execute(
+            "INSERT OR IGNORE INTO ignored_groups (anilist_id, group_id) VALUES (?, ?)", (anilist_id, group_id))
+    else:
+        conn.execute(
+            "DELETE FROM ignored_groups WHERE anilist_id = ? AND group_id = ?", (anilist_id, group_id))
+    conn.commit()
+    conn.close()
+
+
+def get_ignored_anime(anilist_id: int) -> set[int]:
+    """Single entries of a series the user is not interested in (e.g. specials)."""
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    try:
+        rows = conn.execute(
+            "SELECT anime_id FROM ignored_anime WHERE anilist_id = ?", (anilist_id,)).fetchall()
+    except sqlite3.OperationalError:
+        rows = []
+    conn.close()
+    return set(r[0] for r in rows)
+
+
+def set_anime_ignored(anilist_id: int, anime_id: int, ignored: bool):
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    if ignored:
+        conn.execute(
+            "INSERT OR IGNORE INTO ignored_anime (anilist_id, anime_id) VALUES (?, ?)", (anilist_id, anime_id))
+    else:
+        conn.execute(
+            "DELETE FROM ignored_anime WHERE anilist_id = ? AND anime_id = ?", (anilist_id, anime_id))
+    conn.commit()
+    conn.close()
+
+
 def _split_groups(related_to: str | None) -> set[str]:
     return set(v for v in (related_to or '').split('|') if v)
 
@@ -132,7 +203,11 @@ def _compute_related_candidates(ignore_baseline: bool = False) -> list[tuple[int
         for _, title, related_to in watched:
             for g in _split_groups(related_to):
                 group_to_title.setdefault(g, title)
+        ignored = get_ignored_groups(anilist_id)
+        ignored_anime = get_ignored_anime(anilist_id)
         for anime_id, status, related_to, _ in anime_rows:
+            if anime_id in ignored_anime or _split_groups(related_to) & ignored:
+                continue
             if anime_id in watched_ids:
                 continue
             common = _split_groups(related_to) & group_to_title.keys()

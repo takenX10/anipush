@@ -1,0 +1,253 @@
+{% extends 'base.html' %}
+{% block title %}Anipush · {{ user }}{% endblock %}
+
+{% block style %}
+    .hero { margin: 32px 0 8px; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .hero h1 { margin: 0; font-size: 30px; letter-spacing: -.02em; font-weight: 700; }
+    .hero .sub { color: var(--text-3); margin-top: 4px; }
+
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .search { position: relative; }
+    .search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text-3); }
+    .search .input { padding-left: 36px; width: 240px; border-radius: 999px; }
+
+    .filters {
+        display: grid; grid-template-rows: 0fr; opacity: 0;
+        transition: grid-template-rows .35s var(--ease), opacity .3s var(--ease), margin .35s var(--ease);
+        margin-top: 0;
+    }
+    .filters.open { grid-template-rows: 1fr; opacity: 1; margin-top: 16px; }
+    .filters > div { overflow: hidden; }
+    .filters-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); column-gap: 28px; }
+    .filters-card .switch + .switch { border-top: none; }
+
+    /* News */
+    .news-row { display: grid; grid-auto-flow: column; grid-auto-columns: 176px; gap: 16px; overflow-x: auto; padding: 4px 2px 14px; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+    .news-card { scroll-snap-align: start; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; transition: transform .25s var(--ease), border-color .25s var(--ease), box-shadow .25s var(--ease); }
+    .news-card:hover { transform: translateY(-4px); border-color: #3a4256; box-shadow: var(--shadow); }
+    .news-card:hover img { transform: scale(1.05); }
+    .news-card .cover { height: 236px; }
+    .news-card .cover .chip { position: absolute; top: 10px; left: 10px; z-index: 2; backdrop-filter: blur(8px); }
+    .news-card .body { padding: 12px 12px 14px; }
+    .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .news-card .t { font-weight: 600; font-size: 14px; line-height: 1.3; min-height: 2.6em; }
+    .news-card .m { color: var(--text-3); font-size: 12px; margin-top: 6px; }
+    .news-card .m i { color: var(--text-2); font-style: normal; }
+
+    /* Grid */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 20px; }
+    .card {
+        position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+        transition: transform .3s var(--ease), border-color .3s var(--ease), box-shadow .3s var(--ease), opacity .35s var(--ease);
+    }
+    .card:hover { transform: translateY(-5px); border-color: #3a4256; box-shadow: var(--shadow); }
+    .card:hover .cover img { transform: scale(1.06); }
+    .card .cover { aspect-ratio: 3 / 4; }
+    .card .cover .chips { position: absolute; left: 10px; bottom: 10px; z-index: 2; display: flex; gap: 6px; flex-wrap: wrap; }
+    .card .cover .chips .chip { backdrop-filter: blur(8px); }
+    .card .body { padding: 14px 14px 16px; }
+    .card .t { font-weight: 600; font-size: 15px; line-height: 1.3; min-height: 2.6em; }
+    .progress { margin-top: 12px; height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+    .progress > span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--accent), #5b8cff); transition: width .8s var(--ease); }
+    .card.done .progress > span { background: linear-gradient(90deg, #22c55e, var(--green)); }
+    .card .stats { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--text-3); }
+    .card .stats b { color: var(--text-2); font-weight: 600; }
+
+    .card .menu-btn {
+        position: absolute; top: 10px; right: 10px; z-index: 3; width: 34px; height: 34px; border-radius: 50%;
+        display: grid; place-items: center; border: 1px solid rgba(255,255,255,.12);
+        background: rgba(13,15,20,.6); backdrop-filter: blur(8px); cursor: pointer; color: var(--text);
+        opacity: 0; transform: scale(.85); transition: opacity .2s var(--ease), transform .2s var(--ease), background .2s var(--ease);
+    }
+    .card:hover .menu-btn, .card .menu-btn:focus-visible { opacity: 1; transform: none; }
+    .card .menu-btn:hover { background: rgba(248,113,113,.85); border-color: transparent; }
+    .card .menu-btn svg { width: 16px; height: 16px; }
+    @media (hover: none) { .card .menu-btn { opacity: 1; transform: none; } }
+
+    .card.ignored { opacity: .45; }
+    .card.ignored .cover img { filter: grayscale(1); }
+    .card.ignored .menu-btn { opacity: 1; transform: none; }
+    .card.ignored .menu-btn:hover { background: rgba(74,222,128,.85); }
+    .card.ignored-label::before { content: 'Not interested'; position: absolute; top: 14px; left: 12px; z-index: 3; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: rgba(13,15,20,.75); color: var(--text-2); }
+
+    .card.leaving { opacity: 0; transform: scale(.92); }
+    .card.hidden { display: none; }
+
+{% endblock %}
+
+{% block content %}
+    <section class="hero">
+        <div>
+            <h1>Your series</h1>
+            <div class="sub">What's new and how far you are in every series you started</div>
+        </div>
+        <div class="toolbar">
+            <label class="search">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="6"/><path d="m14 14 3.5 3.5" stroke-linecap="round"/></svg>
+                <input class="input" id="search" placeholder="Search a title…" autocomplete="off">
+            </label>
+            <button class="btn" id="filters-btn" type="button" aria-expanded="false">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 5h14M6 10h8M8.5 15h3"/></svg>
+                Filters <span class="badge-count" id="filters-count" hidden></span>
+            </button>
+        </div>
+    </section>
+
+    <div class="filters" id="filters">
+        <div>
+            <div class="filters-card">
+                <label class="switch"><span><span class="label">Show completed</span><span class="hint">Series you have fully watched</span></span><input type="checkbox" data-filter="completed"><span class="track"></span></label>
+                <label class="switch"><span><span class="label">Count music videos</span><span class="hint">Include MVs in the progress</span></span><input type="checkbox" data-filter="music"><span class="track"></span></label>
+                <label class="switch"><span><span class="label">Count unreleased</span><span class="hint">Include announced anime in the progress</span></span><input type="checkbox" data-filter="notyet"><span class="track"></span></label>
+                <label class="switch"><span><span class="label">Show "not interested"</span><span class="hint">Series you muted</span></span><input type="checkbox" data-filter="ignored"><span class="track"></span></label>
+            </div>
+        </div>
+    </div>
+
+    {% if not anilist_id %}
+        <div class="empty show">No AniList user found for “{{ user }}”. Use the button at the top right to pick another one.</div>
+    {% else %}
+        {% if news %}
+        <div class="section-head"><h2>New in your series</h2><span class="muted">{{ news|length }} airing or announced</span></div>
+        <div class="news-row">
+            {% for n in news %}
+            {% set a = n.anime %}
+            <a class="news-card fade-in" style="animation-delay: {{ loop.index0 * 40 }}ms" href="{{ link('anime_detail', anime_id=a.id) }}" data-group="{{ n.group }}">
+                <div class="cover">
+                    <span class="chip st-{{ status_class(a.status) }}"><span class="dot"></span>{{ format_status_plain(a.status) }}</span>
+                    <img src="{{ a.cover }}" alt="" loading="lazy">
+                </div>
+                <div class="body">
+                    <div class="t clamp" title="{{ a.title }}">{{ a.title }}</div>
+                    <div class="m">{{ short_type(a.type) }}{% if a.status == 'RELEASING' %} · Ep {{ a.latest_aired_episode or '?' }}/{{ a.episodes or '?' }}{% elif fmt_date(a.start_date) != '?' %} · {{ fmt_date(a.start_date) }}{% endif %}</div>
+                    <div class="m clamp">From <i>{{ n['from'] }}</i></div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="section-head"><h2>Watched</h2><span class="muted" id="results-count"></span></div>
+        <div class="grid" id="grid">
+            {% for g in groups %}
+            {% set a = g.rep %}
+            <div class="card{% if g.ignored %} ignored ignored-label{% endif %}"
+                 data-group="{{ g.id }}" data-title="{{ a.title|lower }}" data-ignored="{{ 1 if g.ignored else 0 }}"
+                 data-total="{{ g.total }}" data-watched="{{ g.watched }}"
+                 data-music-total="{{ g.music_total }}" data-music-watched="{{ g.music_watched }}"
+                 data-notyet-total="{{ g.notyet_total }}" data-notyet-watched="{{ g.notyet_watched }}">
+                <button class="menu-btn" type="button" title="{{ 'Show again' if g.ignored else 'Not interested anymore' }}" aria-label="Toggle not interested">
+                    <svg class="i-hide" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 3l14 14M8.6 8.6a2 2 0 0 0 2.8 2.8M6.2 6.3C4.4 7.4 3 9 2.5 10c1 2 3.8 5 7.5 5 1.3 0 2.5-.4 3.6-1M10 5c3.7 0 6.5 3 7.5 5-.4.8-1 1.7-1.8 2.5"/></svg>
+                    <svg class="i-show" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 10C3.5 8 6.3 5 10 5s6.5 3 7.5 5c-1 2-3.8 5-7.5 5s-6.5-3-7.5-5Z"/><circle cx="10" cy="10" r="2.2"/></svg>
+                </button>
+                <a href="{{ link('anime_detail', anime_id=a.id) }}">
+                    <div class="cover">
+                        <img src="{{ a.cover }}" alt="" loading="lazy">
+                        <div class="chips">
+                            <span class="chip">{{ short_type(a.type) }}</span>
+                            {% if g.airing %}<span class="chip st-airing"><span class="dot"></span>New episodes</span>{% endif %}
+                        </div>
+                    </div>
+                    <div class="body">
+                        <div class="t clamp" title="{{ a.title }}">{{ a.title }}</div>
+                        <div class="progress"><span></span></div>
+                        <div class="stats"><span class="count"></span><b class="pct"></b></div>
+                    </div>
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="empty" id="empty">Nothing to show with these filters.</div>
+    {% endif %}
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+    const grid = document.getElementById('grid');
+    if (!grid) return;
+    const cards = Array.from(grid.querySelectorAll('.card'));
+    const KEY = 'anipush.filters';
+    const defaults = { completed: false, music: false, notyet: false, ignored: false };
+    let state = Object.assign({}, defaults);
+    try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+
+    const inputs = document.querySelectorAll('[data-filter]');
+    inputs.forEach(i => { i.checked = !!state[i.dataset.filter]; });
+
+    const panel = document.getElementById('filters');
+    const fbtn = document.getElementById('filters-btn');
+    fbtn.addEventListener('click', () => {
+        const open = panel.classList.toggle('open');
+        fbtn.classList.toggle('active', open);
+        fbtn.setAttribute('aria-expanded', open);
+    });
+
+    const search = document.getElementById('search');
+    const num = (el, k) => parseInt(el.dataset[k] || '0', 10);
+
+    function compute(card) {
+        let total = num(card, 'total'), watched = num(card, 'watched');
+        if (!state.music) { total -= num(card, 'musicTotal'); watched -= num(card, 'musicWatched'); }
+        if (!state.notyet) { total -= num(card, 'notyetTotal'); watched -= num(card, 'notyetWatched'); }
+        const pct = total > 0 ? watched / total * 100 : 0;
+        return { total, watched, pct, done: total > 0 && watched >= total };
+    }
+
+    function render() {
+        const q = (search.value || '').trim().toLowerCase();
+        let visible = 0;
+        const data = cards.map(c => ({ c, v: compute(c) }));
+        data.sort((a, b) => (b.v.pct - a.v.pct) || ((a.v.total - a.v.watched) - (b.v.total - b.v.watched)) || a.c.dataset.title.localeCompare(b.c.dataset.title));
+        data.forEach(({ c, v }) => {
+            grid.appendChild(c);
+            c.querySelector('.count').textContent = `${v.watched}/${v.total} watched`;
+            c.querySelector('.pct').textContent = `${Math.round(v.pct)}%`;
+            c.querySelector('.progress > span').style.width = v.pct + '%';
+            c.classList.toggle('done', v.done);
+            const ignored = c.dataset.ignored === '1';
+            const show = (state.completed || !v.done) && (state.ignored || !ignored) && (!q || c.dataset.title.includes(q));
+            c.classList.toggle('hidden', !show);
+            c.querySelector('.i-hide').style.display = ignored ? 'none' : '';
+            c.querySelector('.i-show').style.display = ignored ? '' : 'none';
+            if (show) visible++;
+        });
+        document.getElementById('results-count').textContent = `${visible} shown`;
+        document.getElementById('empty').classList.toggle('show', visible === 0);
+        const active = Object.keys(defaults).filter(k => state[k] !== defaults[k]).length;
+        const badge = document.getElementById('filters-count');
+        badge.hidden = active === 0; badge.textContent = active;
+    }
+
+    inputs.forEach(i => i.addEventListener('change', () => {
+        state[i.dataset.filter] = i.checked;
+        try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+        render();
+    }));
+    search.addEventListener('input', render);
+
+    function applyIgnored(card, ignored) {
+        card.dataset.ignored = ignored ? '1' : '0';
+        card.classList.toggle('ignored', ignored);
+        card.classList.toggle('ignored-label', ignored);
+        card.querySelector('.menu-btn').title = ignored ? 'Show again' : 'Not interested anymore';
+        document.querySelectorAll(`.news-card[data-group="${card.dataset.group}"]`).forEach(n => n.style.display = ignored ? 'none' : '');
+    }
+
+    async function toggle(card) {
+        const ignored = card.dataset.ignored !== '1';
+        const title = card.querySelector('.t').textContent;
+        const leaving = ignored && !state.ignored;
+        if (leaving) card.classList.add('leaving');
+        const ok = await Anipush.setIgnored(card.dataset.group, ignored);
+        if (!ok) { card.classList.remove('leaving'); Anipush.toast('Something went wrong, try again'); return; }
+        setTimeout(() => { card.classList.remove('leaving'); applyIgnored(card, ignored); render(); }, leaving ? 300 : 0);
+        Anipush.toast(ignored ? `“${title}” marked as not interested` : `“${title}” is back`, () => toggle(card));
+    }
+
+    cards.forEach(c => c.querySelector('.menu-btn').addEventListener('click', (e) => { e.preventDefault(); toggle(c); }));
+    render();
+    Array.from(grid.querySelectorAll('.card:not(.hidden)')).forEach((c, i) => { c.classList.add('fade-in'); c.style.animationDelay = Math.min(i * 30, 500) + 'ms'; });
+})();
+</script>
+{% endblock %}
