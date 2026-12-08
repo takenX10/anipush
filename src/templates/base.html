@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Anipush{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -57,6 +58,8 @@
         }
         .topbar-inner { max-width: 1320px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; gap: 16px; }
         .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
+        .brand-logo { width: 30px; height: 30px; filter: drop-shadow(0 0 12px var(--accent-glow)); transition: transform .3s var(--ease); }
+        .brand:hover .brand-logo { transform: rotate(-12deg) scale(1.06); }
         .brand-dot { width: 28px; height: 28px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), #5b8cff); box-shadow: 0 0 18px var(--accent-glow); display: grid; place-items: center; font-size: 14px; }
         .spacer { flex: 1; }
 
@@ -169,7 +172,7 @@
 <body>
 <header class="topbar">
     <div class="topbar-inner">
-        <a class="brand" href="{{ link('index') }}"><span class="brand-dot">🔔</span><span class="name">Anipush</span></a>
+        <a class="brand" href="{{ link('index') }}"><img class="brand-logo" src="{{ url_for('static', filename='logo.svg') }}" alt=""><span class="name">Anipush</span></a>
         <div class="spacer"></div>
         {% block topbar_actions %}{% endblock %}
         <div class="pop-anchor">
