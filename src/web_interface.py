@@ -71,14 +71,27 @@ app.jinja_env.globals.update(
 )
 
 
+SERIES_TYPES = ('TV', 'TV_SHORT')
+MIN_SERIES_ONA_EPISODES = 4
+
+
+def is_series_format(a: dict) -> bool:
+    """TV series, or an ONA with real episodes (Scissor Seven is ONA only),
+    not a 1-episode PV/special uploaded online."""
+    t = (a["type"] or '').upper()
+    return t in SERIES_TYPES or (t == 'ONA' and (a["episodes"] or 0) >= MIN_SERIES_ONA_EPISODES)
+
+
 def representative(members: list[dict]) -> dict:
-    """The anime used as title and cover of a series."""
+    """The anime used as title and cover of a series: the earliest series
+    format entry, then movies, OVAs, short ONAs, specials and music."""
     def key(a):
         start = a["start_date"] or FAR_FUTURE
         if start <= 0:
             start = FAR_FUTURE
         unreleased = 1 if (a["status"] or '') == 'NOT_YET_RELEASED' else 0
-        return (TYPE_PRIORITY.get((a["type"] or '').upper(), 6), unreleased, start, a["id"])
+        fmt = 0 if is_series_format(a) else 1 + TYPE_PRIORITY.get((a["type"] or '').upper(), 6)
+        return (fmt, unreleased, start, a["id"])
     return min(members, key=key)
 
 
