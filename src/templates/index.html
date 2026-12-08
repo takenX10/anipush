@@ -86,7 +86,7 @@
     <div class="collapse" id="filters">
         <div>
             <div class="panel" style="margin-top: 16px;">
-                <p class="panel-note">While you search, everything is shown regardless of these.</p>
+                <p class="panel-note">While you search, completed and not interested series are shown too.</p>
                 <div class="tchips">
                     <label class="tchip"><input type="checkbox" data-filter="completed"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Show completed</span></label>
                     <label class="tchip"><input type="checkbox" data-filter="music"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Count music videos</span></label>
@@ -181,9 +181,8 @@
     const search = document.getElementById('search');
     const num = (el, k) => parseInt(el.dataset[k] || '0', 10);
 
-    function compute(card, all) {
+    function compute(card) {
         let total = num(card, 'total'), watched = num(card, 'watched');
-        if (all) return { total, watched, pct: total > 0 ? watched / total * 100 : 0, done: total > 0 && watched >= total };
         if (!state.music) { total -= num(card, 'musicTotal'); watched -= num(card, 'musicWatched'); }
         if (!state.notyet) { total -= num(card, 'notyetTotal'); watched -= num(card, 'notyetWatched'); }
         const pct = total > 0 ? watched / total * 100 : 0;
@@ -194,7 +193,7 @@
         const q = (search.value || '').trim().toLowerCase();
         let visible = 0;
         const searching = q.length > 0;
-        const data = cards.map(c => ({ c, v: compute(c, searching) }));
+        const data = cards.map(c => ({ c, v: compute(c) }));
         data.sort((a, b) => (b.v.pct - a.v.pct) || ((a.v.total - a.v.watched) - (b.v.total - b.v.watched)) || a.c.dataset.title.localeCompare(b.c.dataset.title));
         data.forEach(({ c, v }) => {
             grid.appendChild(c);
