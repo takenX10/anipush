@@ -1,9 +1,9 @@
 import sqlite3
 
 from custom_logging import set_logger
-from anilist_api_interactor import get_anilist_id_from_username, get_anime_data_from_id, get_new_updates, get_new_user_activity, get_watched_anime
+from anilist_api_interactor import get_user_list_statuses, get_anilist_id_from_username, get_anime_data_from_id, get_new_updates, get_new_user_activity, get_watched_anime
 from custom_dataclasses import AnimeData, AnimeRelation
-from db_interactor import add_anime_bulk, add_relations_bulk, add_user_anime_bulk, check_anime_in_db, delete_user_anime_bulk, find_next_unrelated_anime, get_anime_data, get_anime_relations, get_last_updated_at, get_last_user_activity, get_user_id_list, get_users_missing_ani_id, update_anime_related_to, update_last_user_activity, update_user_anilist_id, send_telegram_notification, get_related_anime_candidates, mark_related_notified, pick_group_id, GROUPING_SKIP_RELATIONS
+from db_interactor import add_anime_bulk, add_relations_bulk, add_user_anime_bulk, check_anime_in_db, delete_user_anime_bulk, find_next_unrelated_anime, get_anime_data, get_anime_relations, get_last_updated_at, get_last_user_activity, get_user_id_list, get_users_missing_ani_id, update_anime_related_to, update_last_user_activity, update_user_anilist_id, send_telegram_notification, get_related_anime_candidates, mark_related_notified, pick_group_id, GROUPING_SKIP_RELATIONS, is_non_bridging, set_user_list_statuses, get_anilist_username, user_has_unknown_list_status
 from utils import send_healthcheck
 import custom_config
 log = set_logger("DAEMON_CONNECTORS")
@@ -23,8 +23,22 @@ def sync_user_activity(user_id: int):
     delete_user_anime_bulk(deleted_activities, user_id)
     add_user_anime_bulk(activities, user_id)
     update_last_user_activity(user_id, max_activity_date)
+    if activities or deleted_activities or user_has_unknown_list_status(user_id):
+        sync_user_list_status(user_id)
     log.info(f"\t[.] Done new activity check for user {user_id}")
     return len(activities), len(deleted_activities)
+
+
+def sync_user_list_status(user_id: int) -> bool:
+    """Read the status (planning, watching, completed...) of the whole list."""
+    username = get_anilist_username(user_id)
+    if not username:
+        return False
+    statuses = get_user_list_statuses(username)
+    if statuses is None:
+        return False
+    set_user_list_statuses(user_id, statuses)
+    return True
 
 
 def fetch_missing_user_anime(user_id: int) -> int:
@@ -124,7 +138,7 @@ def update_database_relations(anime_id: int, parents: list[int] = []) -> bool:
             return False
         has_parents = False
         # music videos join a series but never link two series together
-        expand = current_id == anime_id or (res[0].type or '') != 'MUSIC'
+        expand = current_id == anime_id or not is_non_bridging(res[0].type, res[0].episodes)
         for rel in res[1]:
             if rel.relation_type in GROUPING_SKIP_RELATIONS:
                 continue

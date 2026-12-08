@@ -40,6 +40,7 @@ def run_migrations():
     add_column("anime", "start_date", "INTEGER DEFAULT 0")
     add_column("anime", "old_status", "TEXT")
     add_column("users", "anilist_username", "TEXT")
+    add_column("user_anime", "list_status", "TEXT")
     create_related_notifications_table()
     create_ignored_groups_table()
     regroup_if_needed()
@@ -167,7 +168,16 @@ def set_anime_ignored(anilist_id: int, anime_id: int, ignored: bool):
 # was chaining unrelated shows together (e.g. Chainsaw Man and The Apothecary
 # Diaries).
 GROUPING_SKIP_RELATIONS = ("CHARACTER", "OTHER")
-GROUPING_VERSION = 2
+GROUPING_VERSION = 3
+# Entries that can join a series but never link two series together: music
+# videos and one-episode ONAs (promos/PVs: the Annecy festival promo chained
+# One Piece to Dragon Ball).
+NON_BRIDGING_TYPES = ('MUSIC',)
+
+
+def is_non_bridging(anime_type: str | None, episodes: int | None) -> bool:
+    t = (anime_type or '').upper()
+    return t in NON_BRIDGING_TYPES or (t == 'ONA' and (episodes or 0) <= 1)
 FAR_FUTURE_TS = 4102444800
 
 
@@ -185,7 +195,7 @@ def compute_all_groups(conn) -> dict[int, int]:
     """Group every anime in the DB using only the stored relations (no API).
     Music videos join the series of one neighbour but never bridge two series."""
     cur = conn.cursor()
-    info = {r[0]: (r[1], r[2]) for r in cur.execute("SELECT id, type, start_date FROM anime")}
+    info = {r[0]: (r[1], r[2], r[3]) for r in cur.execute("SELECT id, type, start_date, episodes FROM anime")}
     has_parent: set[int] = set()
     edges: list[tuple[int, int]] = []
     music_links: dict[int, list[int]] = {}
@@ -194,8 +204,8 @@ def compute_all_groups(conn) -> dict[int, int]:
             has_parent.add(a)
         if rel in GROUPING_SKIP_RELATIONS or a not in info or b not in info or a == b:
             continue
-        a_music = (info[a][0] or '') == 'MUSIC'
-        b_music = (info[b][0] or '') == 'MUSIC'
+        a_music = is_non_bridging(info[a][0], info[a][2])
+        b_music = is_non_bridging(info[b][0], info[b][2])
         if a_music and b_music:
             continue
         if a_music:
@@ -290,11 +300,13 @@ def _compute_related_candidates(ignore_baseline: bool = False) -> list[tuple[int
     result: list[tuple[int, int, str, str]] = []
     for telegram_id, anilist_id in users:
         cur.execute(
-            """SELECT a.id, a.title, a.related_to FROM user_anime ua
+            """SELECT a.id, a.title, a.related_to, ua.list_status FROM user_anime ua
                 JOIN anime a ON ua.anime_id = a.id
                 WHERE ua.anilist_user_id = ?""", (anilist_id,))
-        watched = cur.fetchall()
-        watched_ids = set(w[0] for w in watched)
+        rows = cur.fetchall()
+        watched_ids = set(w[0] for w in rows)
+        # only series you actually watched something of, not just planned
+        watched = [(i, t, r) for i, t, r, st in rows if st not in NOT_WATCHED_STATUSES]
         group_to_title: dict[str, str] = {}
         for _, title, related_to in watched:
             for g in _split_groups(related_to):
@@ -574,6 +586,46 @@ def check_anime_in_db(anime_id: int) -> bool:
         return False
     log.info("[+] Anime is in db")
     return True
+
+
+# list statuses that don't count as "watched"
+NOT_WATCHED_STATUSES = ('PLANNING', 'DROPPED', 'NOT_IN_LIST')
+
+
+def set_user_list_statuses(user_id: int, statuses: dict[int, str]) -> int:
+    """Store the AniList list status of each anime. Anime missing from
+    user_anime (and not dropped) are added with the usual episode baseline.
+    Rows are never deleted here: dropped entries are handled by activities."""
+    missing = [aid for aid, st in statuses.items() if st != 'DROPPED']
+    add_user_anime_bulk(missing, user_id)
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    conn.executemany(
+        "UPDATE user_anime SET list_status = ? WHERE anilist_user_id = ? AND anime_id = ?",
+        [(st, user_id, aid) for aid, st in statuses.items()])
+    # rows that are no longer in the AniList list at all
+    if statuses:
+        placeholders = ','.join('?' * len(statuses))
+        conn.execute(
+            f"UPDATE user_anime SET list_status = 'NOT_IN_LIST' WHERE anilist_user_id = ? AND anime_id NOT IN ({placeholders})",
+            (user_id, *statuses.keys()))
+    conn.commit()
+    conn.close()
+    return len(statuses)
+
+
+def get_anilist_username(user_id: int) -> str | None:
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    row = conn.execute("SELECT anilist_username FROM users WHERE anilist_id = ?", (user_id,)).fetchone()
+    conn.close()
+    return row[0] if row and row[0] else None
+
+
+def user_has_unknown_list_status(user_id: int) -> bool:
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    row = conn.execute(
+        "SELECT 1 FROM user_anime WHERE anilist_user_id = ? AND list_status IS NULL LIMIT 1", (user_id,)).fetchone()
+    conn.close()
+    return row is not None
 
 
 def get_user_id_list() -> list[int]:

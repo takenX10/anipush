@@ -269,7 +269,7 @@
                 if (!data.ok) throw new Error(data.error || 'error');
                 const changes = data.added + data.removed;
                 Anipush.toast(changes ? `Updated from AniList: ${changes} change${changes > 1 ? 's' : ''}` : 'Already up to date');
-                if (changes || data.fetched) setTimeout(() => location.reload(), 900);
+                setTimeout(() => location.reload(), 900);
             } catch (e) {
                 Anipush.toast('Could not reach AniList, try again');
             } finally {

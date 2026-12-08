@@ -5,7 +5,7 @@ from flask import Flask, render_template, request, jsonify, url_for
 import custom_config
 from utils import format_date, format_status_plain, format_type
 from custom_logging import set_logger
-from db_interactor import create_ignored_groups_table, get_ignored_groups, set_group_ignored, get_ignored_anime, set_anime_ignored
+from db_interactor import NOT_WATCHED_STATUSES, create_ignored_groups_table, get_ignored_groups, set_group_ignored, get_ignored_anime, set_anime_ignored
 
 
 log = set_logger("WEB_INTERFACE")
@@ -136,9 +136,15 @@ def user_url(endpoint: str, user: str, is_default: bool, **kwargs) -> str:
     return url_for(endpoint, **kwargs)
 
 
+def load_list(conn, anilist_id: int) -> dict[int, str | None]:
+    """anime_id -> AniList list status (None if not known yet)."""
+    return {r[0]: r[1] for r in conn.execute(
+        "SELECT anime_id, list_status FROM user_anime WHERE anilist_user_id = ?", (anilist_id,)).fetchall()}
+
+
 def load_watched(conn, anilist_id: int) -> set[int]:
-    return set(r[0] for r in conn.execute(
-        "SELECT anime_id FROM user_anime WHERE anilist_user_id = ?", (anilist_id,)).fetchall())
+    """Anime that count as watched: everything in the list except planned/dropped."""
+    return set(aid for aid, st in load_list(conn, anilist_id).items() if st not in NOT_WATCHED_STATUSES)
 
 
 def load_groups_members(conn, group_ids: set[str]) -> dict[str, list[dict]]:
@@ -152,9 +158,10 @@ def load_groups_members(conn, group_ids: set[str]) -> dict[str, list[dict]]:
 
 def build_overview(anilist_id: int):
     conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    in_list = set(aid for aid, st in load_list(conn, anilist_id).items() if st not in ('DROPPED', 'NOT_IN_LIST'))
     watched = load_watched(conn, anilist_id)
     watched_rows = [_row_to_anime(r) for r in conn.execute(
-        f"SELECT {ANIME_COLUMNS} FROM anime WHERE id IN ({','.join('?' * len(watched))})", tuple(watched)).fetchall()] if watched else []
+        f"SELECT {ANIME_COLUMNS} FROM anime WHERE id IN ({','.join('?' * len(in_list))})", tuple(in_list)).fetchall()] if in_list else []
     group_ids: set[str] = set()
     ungrouped: list[dict] = []
     for a in watched_rows:
@@ -221,10 +228,10 @@ def build_overview(anilist_id: int):
             "search": " | ".join(sorted(set((a["title"] or '').lower() for a in members[gid]))),
         }
         groups.append(g)
-        if g["ignored"]:
+        if g["ignored"] or not watched_items:
             continue
         for a in items:
-            if a["id"] in watched or a["id"] in seen_news or a["type"] == 'MUSIC':
+            if a["id"] in watched or a["id"] in in_list or a["id"] in seen_news or a["type"] == 'MUSIC':
                 continue
             if a["status"] in ('RELEASING', 'NOT_YET_RELEASED'):
                 seen_news.add(a["id"])
@@ -281,6 +288,7 @@ def anime_detail(anime_id):
     else:
         items = {anime["id"]: anime}
     watched = load_watched(conn, anilist_id) if anilist_id else set()
+    list_status = load_list(conn, anilist_id) if anilist_id else {}
     conn.close()
     correlated = sorted(items.values(), key=lambda a: (
         a["start_date"] if a["start_date"] and a["start_date"] > 0 else FAR_FUTURE))
@@ -290,7 +298,7 @@ def anime_detail(anime_id):
     ignored = bool(set(group_id.split('|')) & get_ignored_groups(anilist_id)) if anilist_id else False
     skipped = get_ignored_anime(anilist_id) if anilist_id else set()
     return render_template('detail.html', user=user, anilist_id=anilist_id, anime=anime, rep=rep,
-                           correlated=correlated, watched=watched, skipped=skipped, group_id=group_id, ignored=ignored,
+                           correlated=correlated, watched=watched, list_status=list_status, skipped=skipped, group_id=group_id, ignored=ignored,
                            link=lambda ep, **kw: user_url(ep, user, is_default, **kw))
 
 
@@ -302,9 +310,10 @@ def api_sync():
     anilist_id = resolve_user(str(data.get('user', '')).strip())
     if not anilist_id:
         return jsonify({"ok": False, "error": "unknown user"}), 400
-    from daemon_connectors import sync_user_activity, fetch_missing_user_anime
+    from daemon_connectors import sync_user_activity, fetch_missing_user_anime, sync_user_list_status
     try:
         added, removed = sync_user_activity(anilist_id)
+        sync_user_list_status(anilist_id)
         fetched = fetch_missing_user_anime(anilist_id)
     except Exception as e:
         log.error(f"[!] Sync failed for {anilist_id}: {e}")

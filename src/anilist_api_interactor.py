@@ -286,3 +286,22 @@ def get_anilist_id_from_username(username: str) -> int | None:
     if data and 'data' in data and 'User' in data['data'] and data['data']['User'] and 'id' in data['data']['User']:
         return data['data']['User']['id']
     return None
+
+
+
+def get_user_list_statuses(username: str) -> dict[int, str] | None:
+    """Status of every anime in the user's AniList list (CURRENT, PLANNING,
+    COMPLETED, DROPPED, PAUSED, REPEATING)."""
+    data = send_request_to_anilist(GET_WATCHED_ANIME, {"userName": username}, "get_user_list_statuses")
+    if data is None or 'data' not in data or not data['data'] or \
+            'MediaListCollection' not in data['data'] or not data['data']['MediaListCollection'] or \
+            'lists' not in data['data']['MediaListCollection']:
+        log.error("The json structure returned by anilist is wrong!")
+        return None
+    result: dict[int, str] = {}
+    for lst in data['data']['MediaListCollection']['lists'] or []:
+        for entry in lst.get('entries') or []:
+            media = entry.get('media') or {}
+            if 'id' in media and entry.get('status'):
+                result[media['id']] = entry['status']
+    return result

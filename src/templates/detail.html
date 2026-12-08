@@ -41,8 +41,8 @@
     .entry:hover .cover img { transform: scale(1.06); }
     .entry.current { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
     .entry .cover { aspect-ratio: 3/4; }
-    .entry .cover .tl { position: absolute; top: 10px; left: 10px; z-index: 2; }
-    .entry .cover .bl { position: absolute; left: 10px; bottom: 10px; z-index: 2; display: flex; gap: 6px; flex-wrap: wrap; }
+    .entry .cover .topline { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 3; display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; flex-wrap: wrap; pointer-events: none; }
+    .entry .cover .topline > * { pointer-events: auto; }
     .entry .cover .chip { backdrop-filter: blur(8px); }
     .entry .body { padding: 12px 14px 14px; }
     .entry .t { font-weight: 600; font-size: 14px; line-height: 1.3; min-height: 2.6em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -50,22 +50,25 @@
     .seen { color: var(--green); background: rgba(74,222,128,.14); }
     .unseen { color: var(--text-2); background: rgba(13,15,20,.6); }
     .skipchip { color: var(--text-2); background: rgba(13,15,20,.75); }
-    .entry-actions { position: absolute; top: 10px; right: 10px; z-index: 3; display: flex; gap: 6px; }
+    .cover .chip.planchip, .chip.planchip { color: var(--amber); }
     .entry .act {
-        height: 30px; padding: 0 10px; border-radius: 999px;
-        display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
-        border: 1px solid rgba(255,255,255,.12); background: rgba(13,15,20,.65); backdrop-filter: blur(8px); color: var(--text); cursor: pointer;
-        opacity: 0; transform: translateY(-4px); transition: opacity .2s var(--ease), transform .2s var(--ease), background .2s var(--ease);
+        height: 30px; padding: 0 11px; border-radius: 999px;
+        display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
+        border: 1px solid rgba(255,255,255,.18); background: rgba(13,15,20,.82); backdrop-filter: blur(8px); color: #fff; cursor: pointer;
+        box-shadow: 0 4px 14px rgba(0,0,0,.35);
+        opacity: 0; transform: translateY(-4px); transition: opacity .2s var(--ease), transform .2s var(--ease), background .2s var(--ease), box-shadow .2s var(--ease);
     }
-    .entry:hover .act, .entry .act:focus-visible { opacity: 1; transform: none; }
-    .entry a.act:hover { background: var(--accent); border-color: transparent; }
-    .entry .skip:hover { background: rgba(248,113,113,.85); border-color: transparent; }
     .entry .act svg { width: 14px; height: 14px; }
+    .entry:hover .act, .entry .act:focus-visible { opacity: 1; transform: none; }
     @media (hover: none) { .entry .act { opacity: 1; transform: none; } }
-    .entry.skipped { opacity: .45; }
-    .entry.skipped .cover img { filter: grayscale(1); }
-    .entry.skipped .skip { opacity: 1; transform: none; }
-    .entry.skipped .skip:hover { background: rgba(74,222,128,.85); }
+    .entry .skip:hover { background: var(--red); border-color: transparent; }
+    .entry .al { position: absolute; right: 10px; bottom: 10px; z-index: 3; background: var(--accent); border-color: transparent; transform: translateY(4px); }
+    .entry .al:hover { background: #7a6af5; box-shadow: 0 6px 20px var(--accent-glow); }
+    .entry.skipped .skip { opacity: 1; transform: none; background: var(--green); border-color: transparent; color: #06240f; }
+    .entry.skipped .skip:hover { background: #22c55e; }
+    .entry.skipped .cover img { filter: grayscale(1); opacity: .45; }
+    .entry.skipped .body { opacity: .5; }
+    .entry .chips-line { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
     .entry.filtered { display: none; }
 
     @media (max-width: 720px) {
@@ -93,7 +96,7 @@
             <div class="chips">
                 <span class="chip st-{{ status_class(anime.status) }}"><span class="dot"></span>{{ format_status_plain(anime.status) }}</span>
                 <span class="chip">{{ format_type(anime.type) }}</span>
-                {% if anime.id in watched %}<span class="chip seen">✓ Watched</span>{% endif %}
+                {% if list_status.get(anime.id) == 'PLANNING' %}<span class="chip planchip">Planning</span>{% elif anime.id in watched %}<span class="chip seen">✓ Watched</span>{% endif %}
                 <a class="chip chip-link" href="https://anilist.co/anime/{{ anime.id }}" target="_blank" rel="noopener">Open on AniList ↗</a>
             </div>
             <div class="facts">
@@ -122,6 +125,7 @@
                 <div class="tchips">
                     <label class="tchip"><input type="checkbox" data-filter="music"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Count music videos</span></label>
                     <label class="tchip"><input type="checkbox" data-filter="notyet"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Count unreleased</span></label>
+                    <label class="tchip"><input type="checkbox" data-filter="skipped"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Show skipped entries</span></label>
                     {% if anilist_id %}
                     <label class="tchip danger"><input type="checkbox" id="series-ignore"{% if ignored %} checked{% endif %}><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Not interested in this series</span></label>
                     {% endif %}
@@ -130,40 +134,42 @@
         </div>
     </div>
 
-    <div class="section-head"><h2>In this series</h2><span class="muted">{{ correlated|length }} entries · hover one to mark it as not interesting</span></div>
+    <div class="section-head"><h2>In this series</h2><span class="muted">{{ correlated|length }} entries · hover one to skip it or open it on AniList</span></div>
     <div class="entries" id="entries">
         {% for r in correlated %}
         {% set is_seen = r.id in watched %}
         {% set is_skip = r.id in skipped %}
         <div class="entry fade-in{% if r.id == anime.id %} current{% endif %}{% if is_skip %} skipped{% endif %}" style="animation-delay: {{ [loop.index0 * 30, 600]|min }}ms"
              data-id="{{ r.id }}" data-type="{{ r.type }}" data-status="{{ r.status }}" data-watched="{{ 1 if is_seen else 0 }}" data-skipped="{{ 1 if is_skip else 0 }}">
-            <div class="entry-actions">
-            <a class="act" href="https://anilist.co/anime/{{ r.id }}" target="_blank" rel="noopener" title="Open on AniList">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4h5v5M16 4l-7 7M14 11.5V15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3.5"/></svg>
-                <span>AniList</span>
-            </a>
-            {% if anilist_id %}
-            <button class="act skip" type="button" title="Not interested: don't count it in the completion">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 3l14 14M8.6 8.6a2 2 0 0 0 2.8 2.8M6.2 6.3C4.4 7.4 3 9 2.5 10c1 2 3.8 5 7.5 5 1.3 0 2.5-.4 3.6-1M10 5c3.7 0 6.5 3 7.5 5-.4.8-1 1.7-1.8 2.5"/></svg>
-                <span>{{ 'Restore' if is_skip else 'Skip' }}</span>
-            </button>
-            {% endif %}
-            </div>
             <a href="{{ link('anime_detail', anime_id=r.id) }}">
                 <div class="cover">
                     <img src="{{ r.cover }}" alt="" loading="lazy">
-                    <div class="tl">
-                        {% if is_skip %}<span class="chip skipchip">Not interested</span>
-                        {% elif is_seen %}<span class="chip seen">✓ Watched</span>
-                        {% else %}<span class="chip unseen">Not watched</span>{% endif %}
+                    <div class="topline">
+                        {% set st = list_status.get(r.id) %}
+                        {% if st == 'PLANNING' %}{% set chip_html = '<span class="chip planchip">Planning</span>' %}
+                        {% elif is_seen and st == 'CURRENT' %}{% set chip_html = '<span class="chip st-airing">Watching</span>' %}
+                        {% elif is_seen and st == 'PAUSED' %}{% set chip_html = '<span class="chip st-hiatus">Paused</span>' %}
+                        {% elif is_seen %}{% set chip_html = '<span class="chip seen">✓ Watched</span>' %}
+                        {% else %}{% set chip_html = '<span class="chip unseen">Not watched</span>' %}{% endif %}
+                        <span class="status-chip" data-chip="{{ chip_html }}">{% if is_skip %}<span class="chip skipchip">Skipped</span>{% else %}{{ chip_html|safe }}{% endif %}</span>
+                        {% if anilist_id %}
+                        <button class="act skip" type="button" title="Skip: don't count it in the completion">
+                            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l14 14M8.6 8.6a2 2 0 0 0 2.8 2.8M6.2 6.3C4.4 7.4 3 9 2.5 10c1 2 3.8 5 7.5 5 1.3 0 2.5-.4 3.6-1M10 5c3.7 0 6.5 3 7.5 5-.4.8-1 1.7-1.8 2.5"/></svg>
+                            <span>{{ 'Restore' if is_skip else 'Skip' }}</span>
+                        </button>
+                        {% endif %}
                     </div>
-                    <div class="bl">
-                        <span class="chip">{{ short_type(r.type) }}</span>
-                        {% if r.status != 'FINISHED' %}<span class="chip st-{{ status_class(r.status) }}"><span class="dot"></span>{{ format_status_plain(r.status) }}</span>{% endif %}
-                    </div>
+                    <span class="act al" role="link" tabindex="0" data-href="https://anilist.co/anime/{{ r.id }}" title="Open on AniList">
+                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4h5v5M16 4l-7 7M14 11.5V15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3.5"/></svg>
+                        <span>AniList</span>
+                    </span>
                 </div>
                 <div class="body">
                     <div class="t" title="{{ r.title }}">{{ r.title }}</div>
+                    <div class="chips-line">
+                        <span class="chip">{{ short_type(r.type) }}</span>
+                        {% if r.status != 'FINISHED' %}<span class="chip st-{{ status_class(r.status) }}"><span class="dot"></span>{{ format_status_plain(r.status) }}</span>{% endif %}
+                    </div>
                     <div class="m"><span>{{ fmt_date(r.start_date) }}</span><span>{{ r.episodes or '?' }} ep</span></div>
                 </div>
             </a>
@@ -176,9 +182,9 @@
 <script>
 (function () {
     const KEY = 'anipush.filters';
-    let state = { music: false, notyet: false };
+    let state = { music: false, notyet: false, skipped: true };
     let stored = {};
-    try { stored = JSON.parse(localStorage.getItem(KEY) || '{}'); Object.assign(state, { music: !!stored.music, notyet: !!stored.notyet }); } catch (e) {}
+    try { stored = JSON.parse(localStorage.getItem(KEY) || '{}'); Object.assign(state, { music: !!stored.music, notyet: !!stored.notyet, skipped: stored.showSkipped !== false }); } catch (e) {}
     const entries = Array.from(document.querySelectorAll('.entry'));
     const inputs = document.querySelectorAll('[data-filter]');
     inputs.forEach(i => { i.checked = state[i.dataset.filter]; });
@@ -188,9 +194,10 @@
         entries.forEach(e => {
             const music = e.dataset.type === 'MUSIC';
             const notyet = e.dataset.status === 'NOT_YET_RELEASED';
-            const visible = (state.music || !music) && (state.notyet || !notyet);
+            const isSkipped = e.dataset.skipped === '1';
+            const visible = (state.music || !music) && (state.notyet || !notyet) && (state.skipped || !isSkipped);
             e.classList.toggle('filtered', !visible);
-            if (!visible || e.dataset.skipped === '1') return;
+            if (!visible || isSkipped) return;
             total++;
             if (e.dataset.watched === '1') seen++;
         });
@@ -204,7 +211,7 @@
 
     inputs.forEach(i => i.addEventListener('change', () => {
         state[i.dataset.filter] = i.checked;
-        try { localStorage.setItem(KEY, JSON.stringify(Object.assign(stored, state))); } catch (e) {}
+        try { stored = Object.assign(stored, { music: state.music, notyet: state.notyet, showSkipped: state.skipped }); localStorage.setItem(KEY, JSON.stringify(stored)); } catch (e) {}
         render(); paintBadge();
     }));
 
@@ -212,9 +219,8 @@
         e.dataset.skipped = skipped ? '1' : '0';
         e.classList.toggle('skipped', skipped);
         e.querySelector('.skip span').textContent = skipped ? 'Restore' : 'Skip';
-        const tl = e.querySelector('.tl');
-        tl.innerHTML = skipped ? '<span class="chip skipchip">Not interested</span>'
-            : (e.dataset.watched === '1' ? '<span class="chip seen">✓ Watched</span>' : '<span class="chip unseen">Not watched</span>');
+        const tl = e.querySelector('.status-chip');
+        tl.innerHTML = skipped ? '<span class="chip skipchip">Skipped</span>' : tl.dataset.chip;
     }
 
     async function toggleSkip(e) {
@@ -225,7 +231,15 @@
         const title = e.querySelector('.t').textContent;
         Anipush.toast(skipped ? `“${title}” won't count anymore` : `“${title}” counts again`, () => toggleSkip(e));
     }
-    entries.forEach(e => { const b = e.querySelector('.skip'); if (b) b.addEventListener('click', (ev) => { ev.preventDefault(); toggleSkip(e); }); });
+    entries.forEach(e => {
+        const b = e.querySelector('.skip');
+        if (b) b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); toggleSkip(e); });
+        // AniList button lives inside the card link: open AniList instead of the card
+        const al = e.querySelector('.al');
+        const open = (ev) => { ev.preventDefault(); ev.stopPropagation(); window.open(al.dataset.href, '_blank', 'noopener'); };
+        al.addEventListener('click', open);
+        al.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') open(ev); });
+    });
 
     const ob = document.getElementById('opts-btn'), op = document.getElementById('opts');
     ob.addEventListener('click', () => { const o = op.classList.toggle('open'); ob.classList.toggle('active', o); ob.setAttribute('aria-expanded', o); });
@@ -241,7 +255,7 @@
         });
     }
     function paintBadge() {
-        const n = (state.music ? 1 : 0) + (state.notyet ? 1 : 0) + (sb && sb.checked ? 1 : 0);
+        const n = (state.music ? 1 : 0) + (state.notyet ? 1 : 0) + (state.skipped ? 0 : 1) + (sb && sb.checked ? 1 : 0);
         const b = document.getElementById('opts-count'); b.hidden = n === 0; b.textContent = n;
     }
     paintBadge();
