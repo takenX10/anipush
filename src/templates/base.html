@@ -242,6 +242,9 @@
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.classList.remove('open'); });
     })();
 
+    // Pages restored from the back/forward cache would show stale data
+    window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+
     // Entry animations hold their final transform; drop them once done so hover effects work
     document.addEventListener('animationend', (e) => { if (e.target.classList && e.target.classList.contains('fade-in')) { e.target.classList.remove('fade-in'); e.target.style.animationDelay = ''; } });
 

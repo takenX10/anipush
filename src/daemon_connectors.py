@@ -3,7 +3,7 @@ import sqlite3
 from custom_logging import set_logger
 from anilist_api_interactor import get_anilist_id_from_username, get_anime_data_from_id, get_new_updates, get_new_user_activity, get_watched_anime
 from custom_dataclasses import AnimeData, AnimeRelation
-from db_interactor import add_anime_bulk, add_relations_bulk, add_user_anime_bulk, check_anime_in_db, delete_user_anime_bulk, find_next_unrelated_anime, get_anime_data, get_anime_relations, get_last_updated_at, get_last_user_activity, get_user_id_list, get_users_missing_ani_id, update_anime_related_to, update_last_user_activity, update_user_anilist_id, send_telegram_notification, get_related_anime_candidates, mark_related_notified
+from db_interactor import add_anime_bulk, add_relations_bulk, add_user_anime_bulk, check_anime_in_db, delete_user_anime_bulk, find_next_unrelated_anime, get_anime_data, get_anime_relations, get_last_updated_at, get_last_user_activity, get_user_id_list, get_users_missing_ani_id, update_anime_related_to, update_last_user_activity, update_user_anilist_id, send_telegram_notification, get_related_anime_candidates, mark_related_notified, pick_group_id, GROUPING_SKIP_RELATIONS
 from utils import send_healthcheck
 import custom_config
 log = set_logger("DAEMON_CONNECTORS")
@@ -88,11 +88,15 @@ def update_database_relations(anime_id: int, parents: list[int] = []) -> bool:
             log.error(f"[!] Could not update anime database, can't find anime {str(current_id)}!")
             return False
         has_parents = False
+        # music videos join a series but never link two series together
+        expand = current_id == anime_id or (res[0].type or '') != 'MUSIC'
         for rel in res[1]:
-            if rel.relation_type == "CHARACTER":
+            if rel.relation_type in GROUPING_SKIP_RELATIONS:
                 continue
             if rel.relation_type == "PARENT":
                 has_parents = True
+                continue
+            if not expand:
                 continue
             if rel.related_anilist_id in anime_checked and anime_checked[rel.related_anilist_id]:
                 continue
@@ -106,14 +110,8 @@ def update_database_relations(anime_id: int, parents: list[int] = []) -> bool:
                 main_story_anime.append(res[0])
         anime_checked[res[0].id] = True
     anime_data_list = main_story_anime+spinoff_anime
-    search_min_list = main_story_anime if len(
-        main_story_anime) > 0 else spinoff_anime
-    min_date = search_min_list[0].start_date
-    min_id = search_min_list[0].id
-    for d in search_min_list:
-        if d.start_date < min_date:
-            min_date = d.start_date
-            min_id = d.id
+    spinoff_ids = set(a.id for a in spinoff_anime)
+    min_id = pick_group_id([(a.id, a.type, a.start_date, a.id in spinoff_ids) for a in anime_data_list])
 
     for a in anime_data_list:
         update_anime_related_to(a.id, min_id)

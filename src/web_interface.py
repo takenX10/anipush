@@ -232,6 +232,14 @@ def build_overview(anilist_id: int):
     return groups, news
 
 
+@app.after_request
+def no_cache_pages(response):
+    # Always show fresh data, also when navigating back and forth
+    if response.mimetype == 'text/html' or request.path.startswith('/api/'):
+        response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @app.route('/', methods=['GET'])
 def index():
     start = time.time()

@@ -216,14 +216,6 @@
     }
     entries.forEach(e => { const b = e.querySelector('.skip'); if (b) b.addEventListener('click', (ev) => { ev.preventDefault(); toggleSkip(e); }); });
 
-    // Back keeps the list's scroll position and search when we came from it
-    document.getElementById('back-btn').addEventListener('click', (e) => {
-        try {
-            const ref = new URL(document.referrer);
-            if (ref.origin === location.origin && ref.pathname === '/' && history.length > 1) { e.preventDefault(); history.back(); }
-        } catch (err) {}
-    });
-
     const ob = document.getElementById('opts-btn'), op = document.getElementById('opts');
     ob.addEventListener('click', () => { const o = op.classList.toggle('open'); ob.classList.toggle('active', o); ob.setAttribute('aria-expanded', o); });
 

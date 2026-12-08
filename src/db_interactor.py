@@ -42,6 +42,7 @@ def run_migrations():
     add_column("users", "anilist_username", "TEXT")
     create_related_notifications_table()
     create_ignored_groups_table()
+    regroup_if_needed()
     log.info("\t[-] Done running migrations")
 
 
@@ -159,6 +160,101 @@ def set_anime_ignored(anilist_id: int, anime_id: int, ignored: bool):
             "DELETE FROM ignored_anime WHERE anilist_id = ? AND anime_id = ?", (anilist_id, anime_id))
     conn.commit()
     conn.close()
+
+
+# Relations that do NOT make two anime part of the same series. "OTHER" is
+# used by AniList for music videos, collaborations and studio promos, and it
+# was chaining unrelated shows together (e.g. Chainsaw Man and The Apothecary
+# Diaries).
+GROUPING_SKIP_RELATIONS = ("CHARACTER", "OTHER")
+GROUPING_VERSION = 2
+FAR_FUTURE_TS = 4102444800
+
+
+def pick_group_id(members: list[tuple[int, str, int, bool]]) -> int:
+    """members: (id, type, start_date, has_parent). The group is named after
+    the earliest main-story, non-music entry."""
+    def key(m):
+        anime_id, anime_type, start, has_parent = m
+        start = start if start and 0 < start < FAR_FUTURE_TS else FAR_FUTURE_TS
+        return ((anime_type or '') == 'MUSIC', has_parent, start, anime_id)
+    return min(members, key=key)[0]
+
+
+def compute_all_groups(conn) -> dict[int, int]:
+    """Group every anime in the DB using only the stored relations (no API).
+    Music videos join the series of one neighbour but never bridge two series."""
+    cur = conn.cursor()
+    info = {r[0]: (r[1], r[2]) for r in cur.execute("SELECT id, type, start_date FROM anime")}
+    has_parent: set[int] = set()
+    edges: list[tuple[int, int]] = []
+    music_links: dict[int, list[int]] = {}
+    for a, b, rel in cur.execute("SELECT primary_anilist_id, related_anilist_id, relation_type FROM anime_relations"):
+        if rel == "PARENT":
+            has_parent.add(a)
+        if rel in GROUPING_SKIP_RELATIONS or a not in info or b not in info or a == b:
+            continue
+        a_music = (info[a][0] or '') == 'MUSIC'
+        b_music = (info[b][0] or '') == 'MUSIC'
+        if a_music and b_music:
+            continue
+        if a_music:
+            music_links.setdefault(a, []).append(b)
+        elif b_music:
+            music_links.setdefault(b, []).append(a)
+        else:
+            edges.append((a, b))
+
+    parent = {i: i for i in info}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    for a, b in edges:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+    for m, neighbours in music_links.items():
+        parent[find(m)] = find(min(neighbours))
+
+    components: dict[int, list[int]] = {}
+    for i in info:
+        components.setdefault(find(i), []).append(i)
+    result: dict[int, int] = {}
+    for ids in components.values():
+        gid = pick_group_id([(i, info[i][0], info[i][1], i in has_parent) for i in ids])
+        for i in ids:
+            result[i] = gid
+    return result
+
+
+def regroup_if_needed():
+    """One-off migration: rebuild every group with the current rules, then mark
+    whatever would be notified now as already notified (no backfill)."""
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    cur = conn.cursor()
+    row = cur.execute("SELECT value FROM settings WHERE key='grouping_version'").fetchone()
+    if row and int(row[0]) >= GROUPING_VERSION:
+        conn.close()
+        return
+    if cur.execute("SELECT COUNT(*) FROM anime").fetchone()[0] == 0:
+        cur.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('grouping_version', ?)", (str(GROUPING_VERSION),))
+        conn.commit()
+        conn.close()
+        return
+    log.info("\t\t[.] Rebuilding anime groups")
+    groups = compute_all_groups(conn)
+    cur.executemany("UPDATE anime SET related_to = ? WHERE id = ?",
+                    [(str(g), i) for i, g in groups.items()])
+    cur.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('grouping_version', ?)", (str(GROUPING_VERSION),))
+    cur.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('related_baseline', ?)", (str(int(time.time())),))
+    conn.commit()
+    conn.close()
+    seed = _compute_related_candidates(ignore_baseline=True)
+    mark_related_notified([(t, a, st) for t, a, st, _ in seed])
+    log.info(f"\t\t[+] Rebuilt {len(set(groups.values()))} groups, marked {len(seed)} related anime as already notified")
 
 
 def _split_groups(related_to: str | None) -> set[str]:
