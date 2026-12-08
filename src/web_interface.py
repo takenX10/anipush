@@ -339,4 +339,6 @@ def api_ignore():
 create_ignored_groups_table()
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    # WEB_HOST in .env: e.g. the server's Tailscale IP, so the page is only
+    # reachable from your own devices. Defaults to localhost.
+    app.run(host=os.getenv("WEB_HOST", "127.0.0.1"), port=int(os.getenv("WEB_PORT", "5000")), debug=False)
