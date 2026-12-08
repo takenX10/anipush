@@ -26,6 +26,8 @@
     .progress { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
     .progress > span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--accent), #5b8cff); transition: width .8s var(--ease); }
     .progress.done > span { background: linear-gradient(90deg, #22c55e, var(--green)); }
+    .tchip.danger input:checked + span { background: rgba(248,113,113,.12); border-color: rgba(248,113,113,.5); }
+    .tchip.danger input:checked + span .box { background: var(--red); border-color: var(--red); }
     .inline-switches { display: flex; gap: 18px; flex-wrap: wrap; }
     .inline-switches .switch { padding: 4px 0; border: none; }
     .btn.danger:hover { border-color: rgba(248,113,113,.6); color: var(--red); }
@@ -70,15 +72,18 @@
     }
 {% endblock %}
 
+{% block topbar_left %}
+    <a class="btn back-btn" id="back-btn" href="{{ link('index') }}" title="Back to your series">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15l-5-5 5-5"/></svg>
+        <span>Your series</span>
+    </a>
+{% endblock %}
+
 {% block content %}
     <div class="banner"><img src="{{ anime.cover }}" alt=""></div>
     <section class="head fade-in">
         <div class="poster"><img src="{{ anime.cover }}" alt=""></div>
         <div>
-            <a class="back" href="{{ link('index') }}">
-                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 15l-5-5 5-5"/></svg>
-                Back to your series
-            </a>
             {% if rep.id != anime.id %}<div class="eyebrow">Part of {{ rep.title }}</div>{% endif %}
             <h1>{{ anime.title }}</h1>
             <div class="chips">
@@ -100,16 +105,25 @@
             <div class="top"><b id="sb-count"></b><span id="sb-pct"></span></div>
             <div class="progress" id="sb-progress"><span></span></div>
         </div>
-        <div class="inline-switches">
-            <label class="switch"><span class="label">Count music</span><input type="checkbox" data-filter="music"><span class="track"></span></label>
-            <label class="switch"><span class="label">Count unreleased</span><input type="checkbox" data-filter="notyet"><span class="track"></span></label>
-        </div>
-        {% if anilist_id %}
-        <button class="btn danger{% if ignored %} on{% endif %}" id="series-ignore" type="button">
-            {{ 'Series muted · undo' if ignored else 'Not interested in this series' }}
+        <button class="btn" id="opts-btn" type="button" aria-expanded="false">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 5h14M6 10h8M8.5 15h3"/></svg>
+            Options <span class="badge-count" id="opts-count" hidden></span>
         </button>
-        {% endif %}
     </section>
+    <div class="collapse" id="opts">
+        <div>
+            <div class="panel" style="margin-top: 12px;">
+                <p class="panel-note">What counts towards the completion of this series.</p>
+                <div class="tchips">
+                    <label class="tchip"><input type="checkbox" data-filter="music"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Count music videos</span></label>
+                    <label class="tchip"><input type="checkbox" data-filter="notyet"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Count unreleased</span></label>
+                    {% if anilist_id %}
+                    <label class="tchip danger"><input type="checkbox" id="series-ignore"{% if ignored %} checked{% endif %}><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Not interested in this series</span></label>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
 
     <div class="section-head"><h2>In this series</h2><span class="muted">{{ correlated|length }} entries · hover one to mark it as not interesting</span></div>
     <div class="entries" id="entries">
@@ -180,7 +194,7 @@
     inputs.forEach(i => i.addEventListener('change', () => {
         state[i.dataset.filter] = i.checked;
         try { localStorage.setItem(KEY, JSON.stringify(Object.assign(stored, state))); } catch (e) {}
-        render();
+        render(); paintBadge();
     }));
 
     function applySkip(e, skipped) {
@@ -202,18 +216,32 @@
     }
     entries.forEach(e => { const b = e.querySelector('.skip'); if (b) b.addEventListener('click', (ev) => { ev.preventDefault(); toggleSkip(e); }); });
 
+    // Back keeps the list's scroll position and search when we came from it
+    document.getElementById('back-btn').addEventListener('click', (e) => {
+        try {
+            const ref = new URL(document.referrer);
+            if (ref.origin === location.origin && ref.pathname === '/' && history.length > 1) { e.preventDefault(); history.back(); }
+        } catch (err) {}
+    });
+
+    const ob = document.getElementById('opts-btn'), op = document.getElementById('opts');
+    ob.addEventListener('click', () => { const o = op.classList.toggle('open'); ob.classList.toggle('active', o); ob.setAttribute('aria-expanded', o); });
+
     const sb = document.getElementById('series-ignore');
     if (sb) {
-        let ignored = {{ 'true' if ignored else 'false' }};
         const group = {{ group_id|tojson }};
-        const paint = () => { sb.classList.toggle('on', ignored); sb.textContent = ignored ? 'Series muted · undo' : 'Not interested in this series'; };
-        sb.addEventListener('click', async () => {
-            ignored = !ignored; paint();
+        sb.addEventListener('change', async () => {
+            const ignored = sb.checked; paintBadge();
             const ok = await Anipush.setIgnored(group, ignored);
-            if (!ok) { ignored = !ignored; paint(); Anipush.toast('Something went wrong, try again'); return; }
-            Anipush.toast(ignored ? 'Series hidden and muted: no more notifications for it' : 'Series is back');
+            if (!ok) { sb.checked = !ignored; paintBadge(); Anipush.toast('Something went wrong, try again'); return; }
+            Anipush.toast(ignored ? 'Series hidden and muted: no more notifications for it' : 'Series is back', () => { sb.checked = !sb.checked; sb.dispatchEvent(new Event('change')); });
         });
     }
+    function paintBadge() {
+        const n = (state.music ? 1 : 0) + (state.notyet ? 1 : 0) + (sb && sb.checked ? 1 : 0);
+        const b = document.getElementById('opts-count'); b.hidden = n === 0; b.textContent = n;
+    }
+    paintBadge();
     render();
 })();
 </script>

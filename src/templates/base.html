@@ -132,6 +132,38 @@
         .switch input:checked + .track { background: var(--accent); border-color: var(--accent); }
         .switch input:checked + .track::after { transform: translateX(18px); background: #fff; }
 
+        /* Toggle chips */
+        .tchips { display: flex; flex-wrap: wrap; gap: 10px; }
+        .tchip { position: relative; cursor: pointer; user-select: none; }
+        .tchip input { position: absolute; opacity: 0; pointer-events: none; }
+        .tchip > span {
+            display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px 9px 12px; border-radius: 12px;
+            background: var(--bg-soft); border: 1px solid var(--border); color: var(--text-2); font-size: 14px; font-weight: 500;
+            transition: background .25s var(--ease), border-color .25s var(--ease), color .25s var(--ease), transform .15s var(--ease);
+        }
+        .tchip:hover > span { border-color: #3a4256; color: var(--text); }
+        .tchip:active > span { transform: scale(.97); }
+        .tchip .box {
+            width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid #4a5268; display: grid; place-items: center;
+            transition: background .25s var(--ease), border-color .25s var(--ease);
+        }
+        .tchip .box svg { width: 12px; height: 12px; stroke: #fff; stroke-width: 3; fill: none; stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset .3s var(--ease); }
+        .tchip input:checked + span { background: rgba(139,124,255,.14); border-color: rgba(139,124,255,.55); color: var(--text); }
+        .tchip input:checked + span .box { background: var(--accent); border-color: var(--accent); }
+        .tchip input:checked + span .box svg { stroke-dashoffset: 0; }
+        .tchip input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-glow); }
+        .panel-note { color: var(--text-3); font-size: 13px; margin: 0 0 12px; }
+
+        /* Collapsible panel */
+        .collapse { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .35s var(--ease), opacity .3s var(--ease), margin .35s var(--ease); }
+        .collapse.open { grid-template-rows: 1fr; opacity: 1; }
+        .collapse > div { overflow: hidden; }
+        .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }
+
+        .back-btn { padding: 7px 12px 7px 9px; }
+        .back-btn svg { transition: transform .2s var(--ease); }
+        .back-btn:hover svg { transform: translateX(-3px); }
+
         /* Section headings */
         .section-head { display: flex; align-items: baseline; gap: 10px; margin: 36px 0 14px; }
         .section-head h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
@@ -172,6 +204,7 @@
 <body>
 <header class="topbar">
     <div class="topbar-inner">
+        {% block topbar_left %}{% endblock %}
         <a class="brand" href="{{ link('index') }}"><img class="brand-logo" src="{{ url_for('static', filename='logo.svg') }}" alt=""><span class="name">Anipush</span></a>
         <div class="spacer"></div>
         {% block topbar_actions %}{% endblock %}

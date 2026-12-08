@@ -11,16 +11,6 @@
     .search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text-3); }
     .search .input { padding-left: 36px; width: 240px; border-radius: 999px; }
 
-    .filters {
-        display: grid; grid-template-rows: 0fr; opacity: 0;
-        transition: grid-template-rows .35s var(--ease), opacity .3s var(--ease), margin .35s var(--ease);
-        margin-top: 0;
-    }
-    .filters.open { grid-template-rows: 1fr; opacity: 1; margin-top: 16px; }
-    .filters > div { overflow: hidden; }
-    .filters-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); column-gap: 28px; }
-    .filters-card .switch + .switch { border-top: none; }
-
     /* News */
     .news-row { display: grid; grid-auto-flow: column; grid-auto-columns: 176px; gap: 16px; overflow-x: auto; padding: 4px 2px 14px; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
     .news-card { scroll-snap-align: start; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; transition: transform .25s var(--ease), border-color .25s var(--ease), box-shadow .25s var(--ease); }
@@ -93,13 +83,16 @@
         </div>
     </section>
 
-    <div class="filters" id="filters">
+    <div class="collapse" id="filters">
         <div>
-            <div class="filters-card">
-                <label class="switch"><span><span class="label">Show completed</span><span class="hint">Series you have fully watched</span></span><input type="checkbox" data-filter="completed"><span class="track"></span></label>
-                <label class="switch"><span><span class="label">Count music videos</span><span class="hint">Include MVs in the progress</span></span><input type="checkbox" data-filter="music"><span class="track"></span></label>
-                <label class="switch"><span><span class="label">Count unreleased</span><span class="hint">Include announced anime in the progress</span></span><input type="checkbox" data-filter="notyet"><span class="track"></span></label>
-                <label class="switch"><span><span class="label">Show "not interested"</span><span class="hint">Series you muted</span></span><input type="checkbox" data-filter="ignored"><span class="track"></span></label>
+            <div class="panel" style="margin-top: 16px;">
+                <p class="panel-note">While you search, everything is shown regardless of these.</p>
+                <div class="tchips">
+                    <label class="tchip"><input type="checkbox" data-filter="completed"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Show completed</span></label>
+                    <label class="tchip"><input type="checkbox" data-filter="music"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Count music videos</span></label>
+                    <label class="tchip"><input type="checkbox" data-filter="notyet"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Count unreleased</span></label>
+                    <label class="tchip"><input type="checkbox" data-filter="ignored"><span><span class="box"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg></span>Show not interested</span></label>
+                </div>
             </div>
         </div>
     </div>
@@ -108,6 +101,7 @@
         <div class="empty show">No AniList user found for “{{ user }}”. Use the button at the top right to pick another one.</div>
     {% else %}
         {% if news %}
+        <div class="collapse open" id="news-wrap"><div>
         <div class="section-head"><h2>New in your series</h2><span class="muted">{{ news|length }} airing or announced</span></div>
         <div class="news-row">
             {% for n in news %}
@@ -125,14 +119,15 @@
             </a>
             {% endfor %}
         </div>
+        </div></div>
         {% endif %}
 
-        <div class="section-head"><h2>Watched</h2><span class="muted" id="results-count"></span></div>
+        <div class="section-head"><h2 id="grid-title">Watched</h2><span class="muted" id="results-count"></span></div>
         <div class="grid" id="grid">
             {% for g in groups %}
             {% set a = g.rep %}
             <div class="card{% if g.ignored %} ignored ignored-label{% endif %}"
-                 data-group="{{ g.id }}" data-title="{{ a.title|lower }}" data-ignored="{{ 1 if g.ignored else 0 }}"
+                 data-group="{{ g.id }}" data-title="{{ a.title|lower }}" data-search="{{ g.search }}" data-ignored="{{ 1 if g.ignored else 0 }}"
                  data-total="{{ g.total }}" data-watched="{{ g.watched }}"
                  data-music-total="{{ g.music_total }}" data-music-watched="{{ g.music_watched }}"
                  data-notyet-total="{{ g.notyet_total }}" data-notyet-watched="{{ g.notyet_watched }}">
@@ -186,8 +181,9 @@
     const search = document.getElementById('search');
     const num = (el, k) => parseInt(el.dataset[k] || '0', 10);
 
-    function compute(card) {
+    function compute(card, all) {
         let total = num(card, 'total'), watched = num(card, 'watched');
+        if (all) return { total, watched, pct: total > 0 ? watched / total * 100 : 0, done: total > 0 && watched >= total };
         if (!state.music) { total -= num(card, 'musicTotal'); watched -= num(card, 'musicWatched'); }
         if (!state.notyet) { total -= num(card, 'notyetTotal'); watched -= num(card, 'notyetWatched'); }
         const pct = total > 0 ? watched / total * 100 : 0;
@@ -197,7 +193,8 @@
     function render() {
         const q = (search.value || '').trim().toLowerCase();
         let visible = 0;
-        const data = cards.map(c => ({ c, v: compute(c) }));
+        const searching = q.length > 0;
+        const data = cards.map(c => ({ c, v: compute(c, searching) }));
         data.sort((a, b) => (b.v.pct - a.v.pct) || ((a.v.total - a.v.watched) - (b.v.total - b.v.watched)) || a.c.dataset.title.localeCompare(b.c.dataset.title));
         data.forEach(({ c, v }) => {
             grid.appendChild(c);
@@ -206,14 +203,19 @@
             c.querySelector('.progress > span').style.width = v.pct + '%';
             c.classList.toggle('done', v.done);
             const ignored = c.dataset.ignored === '1';
-            const show = (state.completed || !v.done) && (state.ignored || !ignored) && (!q || c.dataset.title.includes(q));
+            const show = searching ? c.dataset.search.includes(q) : ((state.completed || !v.done) && (state.ignored || !ignored));
             c.classList.toggle('hidden', !show);
             c.querySelector('.i-hide').style.display = ignored ? 'none' : '';
             c.querySelector('.i-show').style.display = ignored ? '' : 'none';
             if (show) visible++;
         });
-        document.getElementById('results-count').textContent = `${visible} shown`;
-        document.getElementById('empty').classList.toggle('show', visible === 0);
+        document.getElementById('results-count').textContent = searching ? `${visible} found` : `${visible} shown`;
+        document.getElementById('grid-title').textContent = searching ? 'Search results' : 'Watched';
+        const nw = document.getElementById('news-wrap');
+        if (nw) nw.classList.toggle('open', !searching);
+        const empty = document.getElementById('empty');
+        empty.textContent = searching ? `No series matches “${search.value.trim()}”.` : 'Nothing to show with these filters.';
+        empty.classList.toggle('show', visible === 0);
         const active = Object.keys(defaults).filter(k => state[k] !== defaults[k]).length;
         const badge = document.getElementById('filters-count');
         badge.hidden = active === 0; badge.textContent = active;

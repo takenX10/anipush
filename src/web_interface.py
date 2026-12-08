@@ -179,6 +179,7 @@ def build_overview(anilist_id: int):
             "notyet_watched": sum(1 for a in watched_items if a["status"] == 'NOT_YET_RELEASED'),
             "airing": any(a["status"] == 'RELEASING' and a["id"] not in watched for a in items),
             "skipped": len(members[gid]) - len(items),
+            "search": " | ".join(sorted(set((a["title"] or '').lower() for a in members[gid]))),
         }
         groups.append(g)
         if g["ignored"]:
