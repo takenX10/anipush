@@ -149,7 +149,32 @@ def build_overview(anilist_id: int):
             group_ids |= a["groups"]
         else:
             ungrouped.append(a)
-    members = load_groups_members(conn, group_ids)
+    by_group = load_groups_members(conn, group_ids)
+
+    # An anime can belong to several groups (e.g. Fire Force is linked to
+    # Soul Eater on AniList): merge groups that share an anime into one series.
+    parent = {g: g for g in group_ids}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    for lst in by_group.values():
+        for a in lst:
+            gs = sorted(a["groups"] & group_ids)
+            for other in gs[1:]:
+                parent[find(other)] = find(gs[0])
+    components: dict[str, set[str]] = {}
+    for g in group_ids:
+        components.setdefault(find(g), set()).add(g)
+    members: dict[str, list[dict]] = {}
+    for comp in components.values():
+        seen: dict[int, dict] = {}
+        for g in comp:
+            for a in by_group[g]:
+                seen[a["id"]] = a
+        members["|".join(sorted(comp))] = list(seen.values())
     for a in ungrouped:
         members[f"a{a['id']}"] = [a]
     ignored = get_ignored_groups(anilist_id)
@@ -161,16 +186,17 @@ def build_overview(anilist_id: int):
     for gid, items in members.items():
         if not items:
             continue
-        rep = representative(items)
         watched_items = [a for a in items if a["id"] in watched]
-        first_watched = representative(watched_items) if watched_items else rep
+        # show the series under the name of what you actually watched
+        rep = representative(watched_items) if watched_items else representative(items)
+        first_watched = rep
         # entries marked "not interested" don't count towards completion
         items = [a for a in items if a["id"] not in skipped]
         watched_items = [a for a in watched_items if a["id"] not in skipped]
         g = {
             "id": gid,
             "rep": rep,
-            "ignored": gid in ignored,
+            "ignored": bool(set(gid.split('|')) & ignored),
             "total": len(items),
             "watched": len(watched_items),
             "music_total": sum(1 for a in items if a["type"] == 'MUSIC'),
@@ -237,9 +263,10 @@ def anime_detail(anime_id):
     conn.close()
     correlated = sorted(items.values(), key=lambda a: (
         a["start_date"] if a["start_date"] and a["start_date"] > 0 else FAR_FUTURE))
-    rep = representative(list(items.values()))
-    group_id = sorted(group_ids)[0] if group_ids else f"a{anime['id']}"
-    ignored = group_id in get_ignored_groups(anilist_id) if anilist_id else False
+    watched_here = [a for a in items.values() if a["id"] in watched]
+    rep = representative(watched_here) if watched_here else representative(list(items.values()))
+    group_id = "|".join(sorted(group_ids)) if group_ids else f"a{anime['id']}"
+    ignored = bool(set(group_id.split('|')) & get_ignored_groups(anilist_id)) if anilist_id else False
     skipped = get_ignored_anime(anilist_id) if anilist_id else set()
     return render_template('detail.html', user=user, anilist_id=anilist_id, anime=anime, rep=rep,
                            correlated=correlated, watched=watched, skipped=skipped, group_id=group_id, ignored=ignored,
@@ -264,7 +291,9 @@ def api_ignore():
     group_id = str(data.get('group', '')).strip()
     if not group_id:
         return jsonify({"ok": False, "error": "missing group"}), 400
-    set_group_ignored(anilist_id, group_id, ignored)
+    for g in group_id.split('|'):
+        if g:
+            set_group_ignored(anilist_id, g, ignored)
     return jsonify({"ok": True, "group": group_id, "ignored": ignored})
 
 
