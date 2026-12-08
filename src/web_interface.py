@@ -294,6 +294,24 @@ def anime_detail(anime_id):
                            link=lambda ep, **kw: user_url(ep, user, is_default, **kw))
 
 
+@app.route('/api/sync', methods=['POST'])
+def api_sync():
+    """Read the user's latest AniList activity right away, instead of
+    waiting for the bot's next run (every minute)."""
+    data = request.get_json(silent=True) or {}
+    anilist_id = resolve_user(str(data.get('user', '')).strip())
+    if not anilist_id:
+        return jsonify({"ok": False, "error": "unknown user"}), 400
+    from daemon_connectors import sync_user_activity, fetch_missing_user_anime
+    try:
+        added, removed = sync_user_activity(anilist_id)
+        fetched = fetch_missing_user_anime(anilist_id)
+    except Exception as e:
+        log.error(f"[!] Sync failed for {anilist_id}: {e}")
+        return jsonify({"ok": False, "error": "AniList not reachable, try again"}), 502
+    return jsonify({"ok": True, "added": added, "removed": removed, "fetched": fetched})
+
+
 @app.route('/api/ignore', methods=['POST'])
 def api_ignore():
     """Mark a whole series (group) or a single entry (anime) as not interesting."""

@@ -12,19 +12,54 @@ log = set_logger("DAEMON_CONNECTORS")
 ANIME_TO_SEARCH: list[int] = []
 
 
+def sync_user_activity(user_id: int):
+    """Read the user's new AniList activity and update their list."""
+    log.info(f"\t[.] Starting check for user {user_id}")
+    last_activity = get_last_user_activity(user_id)
+    log.info(f"\t[o] Previous last activity found {last_activity}")
+    activities, deleted_activities, max_activity_date = get_new_user_activity(
+        user_id, last_activity)
+    log.info(f"\t[o] Found {len(activities)} new user activities")
+    delete_user_anime_bulk(deleted_activities, user_id)
+    add_user_anime_bulk(activities, user_id)
+    update_last_user_activity(user_id, max_activity_date)
+    log.info(f"\t[.] Done new activity check for user {user_id}")
+    return len(activities), len(deleted_activities)
+
+
+def fetch_missing_user_anime(user_id: int) -> int:
+    """Download from AniList the anime in the user's list that are not in the DB yet."""
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    missing = [r[0] for r in conn.execute(
+        """SELECT ua.anime_id FROM user_anime ua LEFT JOIN anime a ON a.id = ua.anime_id
+           WHERE ua.anilist_user_id = ? AND a.id IS NULL""", (user_id,)).fetchall()]
+    conn.close()
+    if not missing:
+        return 0
+    datas = get_anime_data_from_id(missing)
+    if not datas:
+        return 0
+    anime_list: list[AnimeData] = []
+    relations: list[AnimeRelation] = []
+    for v in datas:
+        anime_list.append(v[0])
+        relations += v[1]
+    add_anime_bulk(anime_list)
+    add_relations_bulk(relations)
+    # the user already has these in their list: grouping them later must not
+    # send a "new anime found" notification
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    conn.executemany("UPDATE anime SET old_status = status WHERE id = ?", [(a.id,) for a in anime_list])
+    conn.commit()
+    conn.close()
+    return len(anime_list)
+
+
 def check_new_user_activity():
     log.info("[.] Checking new user activity")
     for user_id in get_user_id_list():
-        log.info(f"\t[.] Starting check for user {user_id}")
-        last_activity = get_last_user_activity(user_id)
-        log.info(f"\t[o] Previous last activity found {last_activity}")
-        activities, deleted_activities, max_activity_date = get_new_user_activity(
-            user_id, last_activity)
-        log.info(f"\t[o] Found {len(activities)} new user activities")
-        delete_user_anime_bulk(deleted_activities, user_id)
-        add_user_anime_bulk(activities, user_id)
-        update_last_user_activity(user_id, max_activity_date)
-        log.info(f"\t[.] Done new activity check for user {user_id}")
+        sync_user_activity(user_id)
+        fetch_missing_user_anime(user_id)
     log.info("[+] Done checking new user activity")
 
 

@@ -79,6 +79,9 @@
         .btn-ghost { background: transparent; border-color: transparent; color: var(--text-2); }
         .btn-ghost:hover { background: var(--surface); color: var(--text); }
         .btn svg { width: 16px; height: 16px; }
+        .sync-btn.loading svg { animation: spin .9s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @media (max-width: 640px) { .sync-btn span { display: none; } }
         .avatar { width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, #f472b6, var(--accent)); display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; }
         .badge-count { background: var(--accent); color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 7px; font-weight: 600; }
 
@@ -208,6 +211,10 @@
         <a class="brand" href="{{ link('index') }}"><img class="brand-logo" src="{{ url_for('static', filename='logo.svg') }}" alt=""><span class="name">Anipush</span></a>
         <div class="spacer"></div>
         {% block topbar_actions %}{% endblock %}
+        <button class="btn btn-ghost sync-btn" id="sync-btn" type="button" title="Read your latest AniList changes now">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 10a6 6 0 0 1-10.5 4M4 10a6 6 0 0 1 10.5-4"/><path d="M14.5 2.5V6H11M5.5 17.5V14H9"/></svg>
+            <span>Refresh</span>
+        </button>
         <div class="pop-anchor">
             <button class="btn" id="user-btn" type="button" aria-haspopup="true">
                 <span class="avatar">{{ (user or '?')[:1]|upper }}</span>{{ user or 'No user' }}
@@ -247,6 +254,29 @@
 
     // Entry animations hold their final transform; drop them once done so hover effects work
     document.addEventListener('animationend', (e) => { if (e.target.classList && e.target.classList.contains('fade-in')) { e.target.classList.remove('fade-in'); e.target.style.animationDelay = ''; } });
+
+    (function () {
+        const b = document.getElementById('sync-btn');
+        b.addEventListener('click', async () => {
+            if (b.classList.contains('loading')) return;
+            b.classList.add('loading');
+            try {
+                const res = await fetch('{{ url_for("api_sync") }}', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user: {{ (user or '')|tojson }} })
+                });
+                const data = await res.json();
+                if (!data.ok) throw new Error(data.error || 'error');
+                const changes = data.added + data.removed;
+                Anipush.toast(changes ? `Updated from AniList: ${changes} change${changes > 1 ? 's' : ''}` : 'Already up to date');
+                if (changes || data.fetched) setTimeout(() => location.reload(), 900);
+            } catch (e) {
+                Anipush.toast('Could not reach AniList, try again');
+            } finally {
+                b.classList.remove('loading');
+            }
+        });
+    })();
 
     const Anipush = {
         user: {{ (user or '')|tojson }},

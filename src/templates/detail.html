@@ -13,6 +13,8 @@
     .eyebrow { color: var(--accent-2); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
     .head h1 { margin: 6px 0 12px; font-size: 32px; line-height: 1.15; letter-spacing: -.02em; }
     .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip-link { transition: background .2s var(--ease), color .2s var(--ease); }
+    .chip-link:hover { background: var(--accent); color: #fff; }
     .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-top: 22px; max-width: 640px; }
     .fact { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 14px; }
     .fact .k { color: var(--text-3); font-size: 12px; }
@@ -48,16 +50,18 @@
     .seen { color: var(--green); background: rgba(74,222,128,.14); }
     .unseen { color: var(--text-2); background: rgba(13,15,20,.6); }
     .skipchip { color: var(--text-2); background: rgba(13,15,20,.75); }
-    .entry .skip {
-        position: absolute; top: 10px; right: 10px; z-index: 3; height: 30px; padding: 0 10px; border-radius: 999px;
+    .entry-actions { position: absolute; top: 10px; right: 10px; z-index: 3; display: flex; gap: 6px; }
+    .entry .act {
+        height: 30px; padding: 0 10px; border-radius: 999px;
         display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
         border: 1px solid rgba(255,255,255,.12); background: rgba(13,15,20,.65); backdrop-filter: blur(8px); color: var(--text); cursor: pointer;
         opacity: 0; transform: translateY(-4px); transition: opacity .2s var(--ease), transform .2s var(--ease), background .2s var(--ease);
     }
-    .entry:hover .skip, .entry .skip:focus-visible { opacity: 1; transform: none; }
+    .entry:hover .act, .entry .act:focus-visible { opacity: 1; transform: none; }
+    .entry a.act:hover { background: var(--accent); border-color: transparent; }
     .entry .skip:hover { background: rgba(248,113,113,.85); border-color: transparent; }
-    .entry .skip svg { width: 14px; height: 14px; }
-    @media (hover: none) { .entry .skip { opacity: 1; transform: none; } }
+    .entry .act svg { width: 14px; height: 14px; }
+    @media (hover: none) { .entry .act { opacity: 1; transform: none; } }
     .entry.skipped { opacity: .45; }
     .entry.skipped .cover img { filter: grayscale(1); }
     .entry.skipped .skip { opacity: 1; transform: none; }
@@ -90,6 +94,7 @@
                 <span class="chip st-{{ status_class(anime.status) }}"><span class="dot"></span>{{ format_status_plain(anime.status) }}</span>
                 <span class="chip">{{ format_type(anime.type) }}</span>
                 {% if anime.id in watched %}<span class="chip seen">✓ Watched</span>{% endif %}
+                <a class="chip chip-link" href="https://anilist.co/anime/{{ anime.id }}" target="_blank" rel="noopener">Open on AniList ↗</a>
             </div>
             <div class="facts">
                 <div class="fact"><div class="k">Episodes</div><div class="v">{{ anime.episodes or '?' }}</div></div>
@@ -132,12 +137,18 @@
         {% set is_skip = r.id in skipped %}
         <div class="entry fade-in{% if r.id == anime.id %} current{% endif %}{% if is_skip %} skipped{% endif %}" style="animation-delay: {{ [loop.index0 * 30, 600]|min }}ms"
              data-id="{{ r.id }}" data-type="{{ r.type }}" data-status="{{ r.status }}" data-watched="{{ 1 if is_seen else 0 }}" data-skipped="{{ 1 if is_skip else 0 }}">
+            <div class="entry-actions">
+            <a class="act" href="https://anilist.co/anime/{{ r.id }}" target="_blank" rel="noopener" title="Open on AniList">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4h5v5M16 4l-7 7M14 11.5V15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3.5"/></svg>
+                <span>AniList</span>
+            </a>
             {% if anilist_id %}
-            <button class="skip" type="button" title="Not interested: don't count it in the completion">
+            <button class="act skip" type="button" title="Not interested: don't count it in the completion">
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 3l14 14M8.6 8.6a2 2 0 0 0 2.8 2.8M6.2 6.3C4.4 7.4 3 9 2.5 10c1 2 3.8 5 7.5 5 1.3 0 2.5-.4 3.6-1M10 5c3.7 0 6.5 3 7.5 5-.4.8-1 1.7-1.8 2.5"/></svg>
                 <span>{{ 'Restore' if is_skip else 'Skip' }}</span>
             </button>
             {% endif %}
+            </div>
             <a href="{{ link('anime_detail', anime_id=r.id) }}">
                 <div class="cover">
                     <img src="{{ r.cover }}" alt="" loading="lazy">
