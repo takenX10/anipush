@@ -204,12 +204,15 @@ def notify_users_anime_updates():
         JOIN users u ON ua.anilist_user_id = u.anilist_id
         JOIN anime a ON ua.anime_id = a.id
         WHERE u.telegram_id != -1
-          AND COALESCE(a.latest_aired_episode, a.episodes, 0) > COALESCE(ua.notified_episode, 0)
+          AND (ua.notified_episode IS NULL
+               OR COALESCE(a.latest_aired_episode, a.episodes, 0) > ua.notified_episode)
     """)
     rows = cursor.fetchall()
     if rows and len(rows) > 0:
         for notified_episode, telegram_id, anime_id, anilist_user_id, max_ep in rows:
-            if notified_episode > -1:
+            # NULL = added to the list before the anime was in the DB: only
+            # record the current episode, nothing new has aired for the user
+            if notified_episode is not None and notified_episode > -1:
                 anime = get_anime_data(anime_id)
                 if not anime or anime is None:
                     log.warning(

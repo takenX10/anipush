@@ -394,15 +394,23 @@ def add_user_anime_bulk(anime_ids: list[int], user_id: int) -> bool:
     conn = sqlite3.connect(custom_config.DATABASE_PATH)
     cursor = conn.cursor()
     try:
+        # notified_episode starts at the episodes already aired: adding an
+        # anime to the list (e.g. marking it completed) must not trigger an
+        # "episode out" notification. If the anime is not in the DB yet it
+        # stays NULL and the baseline is set silently once it shows up.
         cursor.executemany(
             """
-            INSERT OR ignore INTO user_anime (
-                anilist_user_id, anime_id
-            ) VALUES (?, ?)
+            INSERT OR IGNORE INTO user_anime (
+                anilist_user_id, anime_id, notified_episode
+            ) VALUES (
+                ?, ?,
+                (SELECT COALESCE(latest_aired_episode, episodes, 0) FROM anime WHERE id = ?)
+            )
             """,
             [
                 (
                     user_id,
+                    anime_id,
                     anime_id
                 )
                 for anime_id in anime_ids
