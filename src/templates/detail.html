@@ -96,7 +96,7 @@
             <div class="chips">
                 <span class="chip st-{{ status_class(anime.status) }}"><span class="dot"></span>{{ format_status_plain(anime.status) }}</span>
                 <span class="chip">{{ format_type(anime.type) }}</span>
-                {% if list_status.get(anime.id) == 'PLANNING' %}<span class="chip planchip">Planning</span>{% elif anime.id in watched %}<span class="chip seen">✓ Watched</span>{% endif %}
+                {% if list_status.get(anime.id) == 'PLANNING' %}<span class="chip planchip">Planning</span>{% elif list_status.get(anime.id) == 'CURRENT' %}<span class="chip st-airing">Watching</span>{% elif list_status.get(anime.id) == 'PAUSED' %}<span class="chip st-hiatus">Paused</span>{% elif anime.id in watched %}<span class="chip seen">✓ Watched</span>{% endif %}
                 <a class="chip chip-link" href="https://anilist.co/anime/{{ anime.id }}" target="_blank" rel="noopener">Open on AniList ↗</a>
             </div>
             <div class="facts">
@@ -147,8 +147,8 @@
                     <div class="topline">
                         {% set st = list_status.get(r.id) %}
                         {% if st == 'PLANNING' %}{% set chip_html = '<span class="chip planchip">Planning</span>' %}
-                        {% elif is_seen and st == 'CURRENT' %}{% set chip_html = '<span class="chip st-airing">Watching</span>' %}
-                        {% elif is_seen and st == 'PAUSED' %}{% set chip_html = '<span class="chip st-hiatus">Paused</span>' %}
+                        {% elif st == 'CURRENT' %}{% set chip_html = '<span class="chip st-airing">Watching</span>' %}
+                        {% elif st == 'PAUSED' %}{% set chip_html = '<span class="chip st-hiatus">Paused</span>' %}
                         {% elif is_seen %}{% set chip_html = '<span class="chip seen">✓ Watched</span>' %}
                         {% else %}{% set chip_html = '<span class="chip unseen">Not watched</span>' %}{% endif %}
                         <span class="status-chip" data-chip="{{ chip_html }}">{% if is_skip %}<span class="chip skipchip">Skipped</span>{% else %}{{ chip_html|safe }}{% endif %}</span>

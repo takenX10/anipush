@@ -5,7 +5,7 @@ from flask import Flask, render_template, request, jsonify, url_for
 import custom_config
 from utils import format_date, format_status_plain, format_type
 from custom_logging import set_logger
-from db_interactor import NOT_WATCHED_STATUSES, create_ignored_groups_table, get_ignored_groups, set_group_ignored, get_ignored_anime, set_anime_ignored
+from db_interactor import NOT_WATCHED_STATUSES, COMPLETED_STATUSES, create_ignored_groups_table, get_ignored_groups, set_group_ignored, get_ignored_anime, set_anime_ignored
 
 
 log = set_logger("WEB_INTERFACE")
@@ -143,7 +143,13 @@ def load_list(conn, anilist_id: int) -> dict[int, str | None]:
 
 
 def load_watched(conn, anilist_id: int) -> set[int]:
-    """Anime that count as watched: everything in the list except planned/dropped."""
+    """Anime that count as watched for the completion: only completed ones
+    (watching, paused and planning still have something left to see)."""
+    return set(aid for aid, st in load_list(conn, anilist_id).items() if st in COMPLETED_STATUSES)
+
+
+def load_started(conn, anilist_id: int) -> set[int]:
+    """Anime you completed or are watching: they make a series "yours"."""
     return set(aid for aid, st in load_list(conn, anilist_id).items() if st not in NOT_WATCHED_STATUSES)
 
 
@@ -158,8 +164,10 @@ def load_groups_members(conn, group_ids: set[str]) -> dict[str, list[dict]]:
 
 def build_overview(anilist_id: int):
     conn = sqlite3.connect(custom_config.DATABASE_PATH)
-    in_list = set(aid for aid, st in load_list(conn, anilist_id).items() if st not in ('DROPPED', 'NOT_IN_LIST'))
+    list_status = load_list(conn, anilist_id)
+    in_list = set(aid for aid, st in list_status.items() if st not in ('DROPPED', 'NOT_IN_LIST'))
     watched = load_watched(conn, anilist_id)
+    started = load_started(conn, anilist_id)
     watched_rows = [_row_to_anime(r) for r in conn.execute(
         f"SELECT {ANIME_COLUMNS} FROM anime WHERE id IN ({','.join('?' * len(in_list))})", tuple(in_list)).fetchall()] if in_list else []
     group_ids: set[str] = set()
@@ -207,8 +215,9 @@ def build_overview(anilist_id: int):
         if not items:
             continue
         watched_items = [a for a in items if a["id"] in watched]
+        started_items = [a for a in items if a["id"] in started]
         # show the series under the name of what you actually watched
-        rep = representative(watched_items) if watched_items else representative(items)
+        rep = representative(started_items) if started_items else representative(items)
         first_watched = rep
         # entries marked "not interested" don't count towards completion
         items = [a for a in items if a["id"] not in skipped]
@@ -224,18 +233,22 @@ def build_overview(anilist_id: int):
             "notyet_total": sum(1 for a in items if a["status"] == 'NOT_YET_RELEASED'),
             "notyet_watched": sum(1 for a in watched_items if a["status"] == 'NOT_YET_RELEASED'),
             "airing": any(a["status"] == 'RELEASING' and a["id"] not in watched for a in items),
+            "watching": any(list_status.get(a["id"]) == 'CURRENT' for a in items),
             "skipped": len(members[gid]) - len(items),
             "search": " | ".join(sorted(set((a["title"] or '').lower() for a in members[gid]))),
         }
         groups.append(g)
-        if g["ignored"] or not watched_items:
+        # News: everything airing or announced in a series you started, also
+        # entries you are watching or planning; not skipped entries or muted series
+        if g["ignored"] or not [a for a in started_items if a["id"] not in skipped]:
             continue
         for a in items:
-            if a["id"] in watched or a["id"] in in_list or a["id"] in seen_news or a["type"] == 'MUSIC':
+            if a["id"] in seen_news or a["type"] == 'MUSIC' or list_status.get(a["id"], 'x') in COMPLETED_STATUSES:
                 continue
             if a["status"] in ('RELEASING', 'NOT_YET_RELEASED'):
                 seen_news.add(a["id"])
-                news.append({"anime": a, "group": gid, "from": first_watched["title"]})
+                news.append({"anime": a, "group": gid, "from": first_watched["title"],
+                             "list_status": list_status.get(a["id"]) if a["id"] in in_list else None})
 
     notified: set[int] = set()
     try:

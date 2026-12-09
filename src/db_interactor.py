@@ -44,6 +44,7 @@ def run_migrations():
     create_related_notifications_table()
     create_ignored_groups_table()
     regroup_if_needed()
+    reseed_related_if_needed()
     log.info("\t[-] Done running migrations")
 
 
@@ -304,7 +305,9 @@ def _compute_related_candidates(ignore_baseline: bool = False) -> list[tuple[int
                 JOIN anime a ON ua.anime_id = a.id
                 WHERE ua.anilist_user_id = ?""", (anilist_id,))
         rows = cur.fetchall()
-        watched_ids = set(w[0] for w in rows)
+        # anime you already finished don't need news; the ones you are
+        # watching or planning still do (e.g. a season airing while you follow it)
+        completed_ids = set(w[0] for w in rows if w[3] in COMPLETED_STATUSES)
         # only series you actually watched something of, not just planned
         watched = [(i, t, r) for i, t, r, st in rows if st not in NOT_WATCHED_STATUSES]
         group_to_title: dict[str, str] = {}
@@ -316,7 +319,7 @@ def _compute_related_candidates(ignore_baseline: bool = False) -> list[tuple[int
         for anime_id, status, related_to, _ in anime_rows:
             if anime_id in ignored_anime or _split_groups(related_to) & ignored:
                 continue
-            if anime_id in watched_ids:
+            if anime_id in completed_ids:
                 continue
             common = _split_groups(related_to) & group_to_title.keys()
             if not common:
@@ -588,8 +591,28 @@ def check_anime_in_db(anime_id: int) -> bool:
     return True
 
 
-# list statuses that don't count as "watched"
+# list statuses of series you haven't started
 NOT_WATCHED_STATUSES = ('PLANNING', 'DROPPED', 'NOT_IN_LIST')
+# list statuses that count as "completed" (None = not synced yet)
+COMPLETED_STATUSES = ('COMPLETED', 'REPEATING', None)
+RELATED_RULES_VERSION = 2
+
+
+def reseed_related_if_needed():
+    """When the rules for related notifications change, mark whatever they
+    would notify right now as already notified, so nothing old is sent."""
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    row = conn.execute("SELECT value FROM settings WHERE key='related_rules_version'").fetchone()
+    conn.close()
+    if row and int(row[0]) >= RELATED_RULES_VERSION:
+        return
+    seed = _compute_related_candidates(ignore_baseline=True)
+    mark_related_notified([(t, a, st) for t, a, st, _ in seed])
+    conn = sqlite3.connect(custom_config.DATABASE_PATH)
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('related_rules_version', ?)", (str(RELATED_RULES_VERSION),))
+    conn.commit()
+    conn.close()
+    log.info(f"\t\t[+] Related rules v{RELATED_RULES_VERSION}: marked {len(seed)} related anime as already notified")
 
 
 def set_user_list_statuses(user_id: int, statuses: dict[int, str]) -> int:

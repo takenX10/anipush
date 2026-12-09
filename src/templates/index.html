@@ -37,6 +37,7 @@
     .news-item .m { color: var(--text-3); font-size: 12px; margin-top: 4px; }
     .news-item .m i { color: var(--text-2); font-style: normal; }
     .news-item .chip { margin-top: 6px; }
+    .chip.planchip { color: var(--amber); background: rgba(251,191,36,.12); }
     .backdrop { display: none; }
 
     @media (max-width: 1000px) {
@@ -148,7 +149,8 @@
                         <img src="{{ a.cover }}" alt="" loading="lazy">
                         <div class="chips">
                             <span class="chip">{{ short_type(a.type) }}</span>
-                            {% if g.airing %}<span class="chip st-airing"><span class="dot"></span>New episodes</span>{% endif %}
+                            {% if g.watching %}<span class="chip st-airing">Watching</span>
+                            {% elif g.airing %}<span class="chip st-airing"><span class="dot"></span>New episodes</span>{% endif %}
                         </div>
                     </div>
                     <div class="body">
@@ -179,6 +181,7 @@
                         <div class="m">{{ short_type(a.type) }}{% if a.status == 'RELEASING' %} · Ep {{ a.latest_aired_episode or '?' }}/{{ a.episodes or '?' }}{% elif fmt_date(a.start_date) != '?' %} · {{ fmt_date(a.start_date) }}{% endif %}</div>
                         <div class="m clamp">From <i>{{ n['from'] }}</i></div>
                         <span class="chip st-{{ status_class(a.status) }}"><span class="dot"></span>{{ format_status_plain(a.status) }}</span>
+                        {% if n.list_status == 'CURRENT' %}<span class="chip seen">Watching</span>{% elif n.list_status == 'PLANNING' %}<span class="chip planchip">Planning</span>{% elif n.list_status == 'PAUSED' %}<span class="chip">Paused</span>{% endif %}
                     </div>
                 </a>
                 {% endfor %}
